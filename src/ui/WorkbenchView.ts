@@ -22,6 +22,14 @@ import {
   DETAIL_PAGE_SIZE,
   type ChartScope,
 } from "../domain/uiModel";
+import {
+  filterReviewItems,
+  filterReviewPlanItems,
+  filterTodayItems,
+  normalizeSearchQuery,
+} from "../domain/itemSearch";
+import type { TaskSchedulePatch } from "../domain/taskEdit";
+import type { TaskRef } from "../types";
 import { VIEW_TYPE_WORKBENCH } from "../types";
 import type {
   CategoryCount,
@@ -44,8 +52,17 @@ const PHASE_TEXT: Record<string, string> = {
   error: "异常",
 };
 
+type SearchTab = "today" | "review";
+
+interface SearchFocus {
+  tab: SearchTab;
+  start: number;
+  end: number;
+}
+
 /**
- * 正式视图：四个页签（今日 / 复习 / 统计 / 浏览历史）。
+ * 正式视图：四个页签（待办 / 复习 / 统计 / 浏览历史）。
+ * 1.1.0：待办页只展示逾期 / 到期 / 催办 / 待办，复习项全部收进「复习」页。
  * 统计页两张已有卡片的下半部分列表每行带横向条形图，点条形或名称原地展开
  * 笔记清单，笔记名直达 vault 原文；卡片上方不再有纵向柱状图。
  * 渲染全程 try/catch，任何异常都不会留下空白页。
@@ -64,6 +81,11 @@ export class WorkbenchView extends ItemView {
   private detailScroll = 0;
   /** P2-5：「运行信息」折叠状态记在实例上，索引 emit 重渲染不再把展开状态复位。 */
   private runtimeInfoOpen = false;
+  /** 1.1.0：两个页签各自保存搜索词；只存在视图实例，不写 data.json。 */
+  private searchQueries: Record<SearchTab, string> = { today: "", review: "" };
+  private searchTimer?: number;
+  private pendingSearchFocus?: SearchFocus;
+  private resetScrollOnNextRender = false;
 
   constructor(leaf: WorkspaceLeaf, plugin: KnowledgeWorkbenchPlugin) {
     super(leaf);
@@ -119,6 +141,7 @@ export class WorkbenchView extends ItemView {
     this.unsubscribeDomain?.();
     this.unsubscribeIndex = undefined;
     this.unsubscribeDomain = undefined;
+    this.clearSearchTimer();
     if (this.scrollEl) {
       this.plugin.store.patchView({ scrollY: this.scrollEl.scrollTop });
     }
@@ -130,7 +153,21 @@ export class WorkbenchView extends ItemView {
     if (!this.paneEl) return;
     const previousDetail = this.paneEl.querySelector<HTMLElement>(".kw-detail");
     if (previousDetail) this.detailScroll = previousDetail.scrollTop;
-    const savedScroll = this.scrollEl?.scrollTop ?? 0;
+    let focusToRestore: SearchFocus | undefined;
+    const previousSearch = this.paneEl.querySelector<HTMLInputElement>(".kw-search-input");
+    if (previousSearch && activeWindow.document.activeElement === previousSearch) {
+      focusToRestore = {
+        tab: this.tab as SearchTab,
+        start: previousSearch.selectionStart ?? 0,
+        end: previousSearch.selectionEnd ?? 0,
+      };
+    }
+    if (this.pendingSearchFocus) {
+      focusToRestore = this.pendingSearchFocus;
+      this.pendingSearchFocus = undefined;
+    }
+    const savedScroll = this.resetScrollOnNextRender ? 0 : this.scrollEl?.scrollTop ?? 0;
+    this.resetScrollOnNextRender = false;
 
     this.paneEl.empty();
     this.updateTabs();
@@ -149,6 +186,9 @@ export class WorkbenchView extends ItemView {
       this.renderError(this.paneEl, error);
     }
 
+    if (focusToRestore && focusToRestore.tab === this.tab) {
+      this.restoreSearchFocus(focusToRestore);
+    }
     for (const detail of Array.from(
       this.paneEl.querySelectorAll<HTMLElement>(".kw-detail"),
     )) {
@@ -201,6 +241,8 @@ export class WorkbenchView extends ItemView {
 
   private setTab(tab: WorkbenchTab): void {
     if (tab === this.tab) return;
+    this.clearSearchTimer();
+    this.pendingSearchFocus = undefined;
     this.tab = tab;
     this.detailScroll = 0;
     this.plugin.store.patchView({
@@ -210,6 +252,88 @@ export class WorkbenchView extends ItemView {
     });
     this.render();
     if (this.scrollEl) this.scrollEl.scrollTop = 0;
+  }
+
+  /** 待办 / 复习页共用的顶部搜索框；只修改当前视图数据，不写任何用户配置。 */
+  private renderSearchBar(
+    parent: HTMLElement,
+    tab: SearchTab,
+    total: number,
+    shown: number,
+  ): void {
+    const query = this.searchQueries[tab];
+    const active = normalizeSearchQuery(query).length > 0;
+    const bar = parent.createDiv({ cls: "kw-search-bar" });
+    const input = bar.createEl("input", { cls: "kw-search-input" });
+    input.setAttr("type", "text");
+    input.setAttr(
+      "placeholder",
+      tab === "today"
+        ? "搜索待办：笔记名 / 任务 / 日期 / 路径"
+        : "搜索复习项：笔记名 / 日期 / 路径",
+    );
+    input.setAttr(
+      "aria-label",
+      tab === "today" ? "搜索待办项" : "搜索复习项",
+    );
+    input.value = query;
+    input.addEventListener("input", () => {
+      this.searchQueries[tab] = input.value;
+      this.queueSearchRender(tab, input.selectionStart ?? input.value.length);
+    });
+    input.addEventListener("keydown", (event: KeyboardEvent) => {
+      if (event.key === "Escape" && input.value) {
+        event.preventDefault();
+        this.clearSearch(tab);
+      }
+    });
+
+    if (active) {
+      const clear = bar.createEl("button", {
+        cls: "kw-search-clear",
+        text: "×",
+      });
+      clear.setAttr("type", "button");
+      clear.setAttr("aria-label", "清除搜索");
+      clear.setAttr("title", "清除搜索");
+      clear.addEventListener("click", () => this.clearSearch(tab));
+    }
+
+    const summary = active ? `匹配 ${shown} / ${total} 项` : `共 ${total} 项`;
+    bar.createDiv({ cls: "kw-search-summary", text: summary });
+  }
+
+  private queueSearchRender(tab: SearchTab, caret: number): void {
+    this.pendingSearchFocus = { tab, start: caret, end: caret };
+    this.resetScrollOnNextRender = true;
+    this.clearSearchTimer();
+    this.searchTimer = window.setTimeout(() => {
+      this.searchTimer = undefined;
+      this.render();
+    }, 120);
+  }
+
+  private clearSearch(tab: SearchTab): void {
+    this.clearSearchTimer();
+    this.searchQueries[tab] = "";
+    this.pendingSearchFocus = { tab, start: 0, end: 0 };
+    this.resetScrollOnNextRender = true;
+    this.render();
+  }
+
+  private clearSearchTimer(): void {
+    if (this.searchTimer === undefined) return;
+    window.clearTimeout(this.searchTimer);
+    this.searchTimer = undefined;
+  }
+
+  private restoreSearchFocus(focus: SearchFocus): void {
+    const input = this.paneEl?.querySelector<HTMLInputElement>(".kw-search-input");
+    if (!input) return;
+    input.focus();
+    const end = Math.min(focus.end, input.value.length);
+    const start = Math.min(focus.start, end);
+    input.setSelectionRange(start, end);
   }
 
   private applyScroll(y: number): void {
@@ -228,9 +352,21 @@ export class WorkbenchView extends ItemView {
     item.createDiv({ cls: "kw-stat-value", text: value });
   }
 
-  // ── 今日 ──────────────────────────────────────────────────
+  // ── 待办 ──────────────────────────────────────────────────
   private renderToday(parent: HTMLElement, domain: DomainSnapshot): void {
-    const folded = this.plugin.store.snapshot.todayFolded;
+    const persistedFolded = this.plugin.store.snapshot.todayFolded;
+    const query = this.searchQueries.today;
+    const hasQuery = normalizeSearchQuery(query).length > 0;
+    // 1.1.0：复习项只在「复习」页渲染；domain.today.items 仍保留它给 .ics 与统计使用。
+    const allTodoItems = domain.today.items.filter(
+      (item) => item.kind !== "review",
+    );
+    // 搜索必须发生在分页之前，否则目标条目可能还在「加载更多」后面。
+    const todoItems = filterTodayItems(allTodoItems, query);
+    this.renderSearchBar(parent, "today", allTodoItems.length, todoItems.length);
+
+    // 有搜索词时临时展开结果，但不修改持久化的折叠状态。
+    const folded = persistedFolded && !hasQuery;
     const card = parent.createDiv({ cls: "kw-card kw-today-card" });
     const head = card.createDiv({ cls: "kw-today-head" });
     // 折叠前后标题行完全一致，不附带任何计数备注；单行由 CSS 保证不换行。
@@ -239,23 +375,25 @@ export class WorkbenchView extends ItemView {
       text: todayCardTitle(domain.today.day),
     });
     const toggle = head.createEl("button", { cls: "kw-fold-btn", text: "⌄" });
-    toggle.setAttr("aria-label", folded ? "展开今日清单" : "收起今日清单");
+    toggle.setAttr("aria-label", folded ? "展开待办清单" : "收起待办清单");
     toggle.setAttr("aria-expanded", String(!folded));
     toggle.classList.toggle("is-folded", folded);
     toggle.addEventListener("click", () => {
-      this.plugin.store.setTodayFolded(!folded);
+      this.plugin.store.setTodayFolded(!persistedFolded);
       this.render();
     });
 
     if (folded) return;
 
-    if (!domain.today.items.length) {
+    if (!todoItems.length) {
       card.createDiv({
         cls: "kw-hint",
-        text: "今日没有待处理、复习、催办或待办任务。",
+        text: hasQuery
+          ? "没有匹配的待办项。试试笔记名、任务正文、日期或路径片段，或点搜索框右侧的 × 清除搜索。"
+          : "待办清单里没有逾期、到期、催办或待办任务；复习项请到「复习」页查看。",
       });
     }
-    const groups = groupToday(domain.today.items);
+    const groups = groupToday(todoItems);
     for (const [kind, items] of groups) {
       this.renderTodayGroup(card, kind, items);
     }
@@ -286,8 +424,19 @@ export class WorkbenchView extends ItemView {
       cls: "kw-group-title",
       text: `${KIND_LABEL[kind]} · ${items.length} 项`,
     });
+    this.renderPaged(parent, items, (item, before) =>
+      this.renderTodayItem(parent, item, before),
+    );
+  }
+
+  /** 复习页到期清单与待办页分组共用同一套 60/页懒加载。 */
+  private renderPaged<T>(
+    parent: HTMLElement,
+    items: T[],
+    render: (item: T, before?: HTMLElement) => void,
+  ): void {
     if (items.length <= DETAIL_PAGE_SIZE) {
-      for (const item of items) this.renderTodayItem(parent, item);
+      for (const item of items) render(item);
       return;
     }
     const more = parent.createEl("button", { cls: "kw-load-more" });
@@ -296,9 +445,7 @@ export class WorkbenchView extends ItemView {
     const appendBatch = (): void => {
       const from = loaded;
       loaded = nextLoaded(loaded, items.length);
-      for (const item of items.slice(from, loaded)) {
-        this.renderTodayItem(parent, item, more);
-      }
+      for (const item of items.slice(from, loaded)) render(item, more);
       const page = lazyPage(items, loaded);
       if (page.hasMore) more.setText(`加载更多（还有 ${items.length - loaded} 项）`);
       else more.setAttr("hidden", "true");
@@ -318,7 +465,7 @@ export class WorkbenchView extends ItemView {
     link.setAttr("title", item.path);
     link.addEventListener("click", (event: MouseEvent) => {
       event.preventDefault();
-      this.openNote(item.path);
+      this.openNote(item.path, item.task);
     });
 
     // 单篇就地操作：逾期/到期 → 完成；复习 → 推进；催办/待办 → 勾选任务行。
@@ -350,38 +497,59 @@ export class WorkbenchView extends ItemView {
 
   // ── 复习 ──────────────────────────────────────────────────
   private renderReview(parent: HTMLElement, domain: DomainSnapshot): void {
-    const dueCard = parent.createDiv({ cls: "kw-card" });
-    dueCard.createDiv({
-      cls: "kw-card-title",
-      text: `到期复习 · ${domain.today.review.length} 项`,
-    });
-    if (!domain.today.review.length) {
-      dueCard.createDiv({ cls: "kw-hint", text: "今天没有到期的复习项。" });
-    }
-    for (const item of domain.today.review) this.renderTodayItem(dueCard, item);
-
+    const query = this.searchQueries.review;
+    const hasQuery = normalizeSearchQuery(query).length > 0;
     const plan = planReview(
       this.plugin.index.getNotes(),
       todayString(),
       this.plugin.store.settings.reviewIntervals,
     );
+    // 搜索同时覆盖「到期复习」和「下一轮排期预览」，避免漏掉已排期的笔记。
+    const dueItems = filterReviewItems(domain.today.review, query);
+    const planItems = filterReviewPlanItems(plan, query);
+    this.renderSearchBar(
+      parent,
+      "review",
+      domain.today.review.length + plan.length,
+      dueItems.length + planItems.length,
+    );
+
+    const dueCard = parent.createDiv({ cls: "kw-card" });
+    dueCard.createDiv({
+      cls: "kw-card-title",
+      text: `到期复习 · ${dueItems.length} 项`,
+    });
+    if (!dueItems.length) {
+      dueCard.createDiv({
+        cls: "kw-hint",
+        text: hasQuery
+          ? "到期复习里没有匹配项；可看下方排期预览，或清除搜索后查看全部。"
+          : "今天没有到期的复习项；所有复习操作都集中在本页。",
+      });
+    }
+    this.renderPaged(dueCard, dueItems, (item, before) =>
+      this.renderTodayItem(dueCard, item, before),
+    );
+
     const planCard = parent.createDiv({ cls: "kw-card" });
     planCard.createDiv({
       cls: "kw-card-title",
-      text: `下一轮排期预览（${plan.length} 篇）`,
+      text: `下一轮排期预览（${planItems.length} 篇）`,
     });
     planCard.createDiv({
       cls: "kw-hint",
       text: "艾宾浩斯间隔按天离散化，默认 1/2/4/7/15/30/60 天；到期项点「完成复习」后自动推进到下一轮并写回。明细区可滚动、可拖动。",
     });
     const detail = planCard.createDiv({ cls: "kw-detail" });
-    if (!plan.length) {
+    if (!planItems.length) {
       detail.createDiv({
         cls: "kw-empty",
-        text: "没有已到期的复习项。在笔记里点「开始复习」加入艾宾浩斯序列后，到期时会出现在今日页与这里。",
+        text: hasQuery
+          ? "排期预览里没有匹配项。试试笔记名、日期或路径片段。"
+          : "没有已到期的复习项。在笔记里点「开始复习」加入艾宾浩斯序列后，到期时会出现在本页。",
       });
     }
-    for (const item of plan) {
+    for (const item of planItems) {
       const row = detail.createDiv({ cls: "kw-note-row" });
       const link = row.createEl("a", {
         cls: "kw-note-link",
@@ -398,15 +566,8 @@ export class WorkbenchView extends ItemView {
       });
     }
 
-    const actions = parent.createDiv({ cls: "kw-actions" });
-    const apply = actions.createEl("button", {
-      text: "应用复习排期到笔记",
-    });
-    apply.addEventListener("click", () => void this.plugin.applyReviewPlan());
-    parent.createDiv({
-      cls: "kw-hint",
-      text: "写回用户笔记默认关闭：需先在设置中开启，再主动执行此操作；插件不会自动给全库笔记加提醒。",
-    });
+    // 1.1.0：批量排期写回按钮已移除——它与逐条「完成复习」重复，且等于批量假完成。
+    // 排期预览保持只读，真正推进只在上方逐条点击「完成复习」。
   }
 
   // ── 浏览历史（独立页签）────────────────────────────────────
@@ -767,13 +928,15 @@ export class WorkbenchView extends ItemView {
   }
 
   /** 所有 Markdown 原文窗口统一走 NoteModal（宿主 MarkdownRenderer）。 */
-  private openNote(path: string): void {
+  private openNote(path: string, taskRef?: TaskRef): void {
     const file = this.app.vault.getAbstractFileByPath(path);
     if (file instanceof TFile) {
       new NoteModal(this.app, file, {
         speech: this.plugin.speech,
         autoResume: () => this.plugin.store.settings.speechAutoResume,
-        onExport: (title, text) => void this.plugin.saveSpeechDraft(title, text),
+        taskRef,
+        onEditTask: (ref, patch: TaskSchedulePatch) =>
+          this.plugin.editTaskSchedule(path, ref, patch),
         onRateChange: (rate) => this.plugin.store.updateSettings({ speechRate: rate }),
         onStartReview: () => void this.plugin.startReviewCurrent(file),
         onStopReview: () => void this.plugin.stopReviewCurrent(file),

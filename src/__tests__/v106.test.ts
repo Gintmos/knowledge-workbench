@@ -144,7 +144,7 @@ test(".ics：催办/待办文案，任务行号纳入 uid，无日期不生成�
         date: "2026-11-01",
         days: 17,
         detail: "逾期 17 天",
-        task: { text: "催办任务", line: 4, periodDays: null, source: "due" },
+        task: { text: "催办任务", due: "2026-11-01", line: 4, periodDays: null, source: "due" },
       },
       {
         path: "a.md",
@@ -153,7 +153,7 @@ test(".ics：催办/待办文案，任务行号纳入 uid，无日期不生成�
         date: null,
         days: 0,
         detail: "未设日期",
-        task: { text: "无日期任务", line: 8, periodDays: null, source: "none" },
+        task: { text: "无日期任务", due: null, line: 8, periodDays: null, source: "none" },
       },
     ],
     TODAY,
@@ -186,19 +186,25 @@ test("tagEdit：归一化、预览命中与合并后计数、子标签", () => {
 });
 
 // ── 目录导出 ────────────────────────────────────────────────
-test("catalog：按主分类分组、含 wiki 链接与摘要", () => {
+test("catalog：按文件夹与子目录分组、含结构总览与 wiki 链接", () => {
   const md = renderCatalog(
     [
-      note("notes/a.md", { title: "A 笔记", tags: ["项目/甲"], summary: "摘要一" }),
-      note("notes/b.md", { title: "B 笔记", tags: ["项目/乙"], summary: "摘要二" }),
+      note("项目/甲/A.md", { title: "A 笔记", tags: ["行业研究"], summary: "摘要一" }),
+      note("项目/乙/B.md", { title: "B 笔记", tags: ["行业研究"], summary: "摘要二" }),
+      note("根目录.md", { title: "根笔记", tags: [], summary: "" }),
     ],
-    "tag",
     new Date("2026-11-18T00:00:00Z"),
   );
   assert.ok(md.startsWith("# 笔记目录"));
-  assert.ok(md.includes("## 项目（2 篇）"));
-  assert.ok(md.includes("[[notes/a\\|A 笔记]]"));
+  assert.ok(md.includes("按文件夹分组（含子目录）"));
+  assert.ok(md.includes("## 文件夹结构"));
+  assert.ok(md.includes("- 项目/（2 篇）"));
+  assert.ok(md.includes("  - 甲/（1 篇）"));
+  assert.ok(md.includes("- （库根目录）（1 篇）"));
+  assert.ok(md.includes("## 项目/甲（1 篇）"));
+  assert.ok(md.includes("[[项目/甲/A\\|A 笔记]]"));
   assert.ok(md.includes("摘要一"));
+  assert.equal(md.includes("## 行业研究"), false);
 });
 
 // ── 设置迁移与快照兼容 ──────────────────────────────────────

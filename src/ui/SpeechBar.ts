@@ -17,8 +17,6 @@ export interface SpeechBarOptions {
   speech: SpeechService;
   autoPlay?: boolean;
   autoResume?: () => boolean;
-  /** 保存朗读稿到 vault，供 Android 交给系统「随选朗读」。 */
-  onExport?: (text: string) => void;
   /** 语速变化回调：持久化到设置，供下次朗读沿用。 */
   onRateChange?: (rate: number) => void;
 }
@@ -50,9 +48,7 @@ export class SpeechBar {
   private readonly thumb: HTMLElement;
   private readonly hintEl: HTMLElement;
   private readonly engineEl: HTMLElement;
-  private readonly fallbackEl: HTMLElement;
   private readonly rateSelect: HTMLSelectElement;
-  private readonly onExport?: (text: string) => void;
   private readonly onRateChange?: (rate: number) => void;
   private unsubscribe?: () => void;
   private dragging = false;
@@ -100,37 +96,9 @@ export class SpeechBar {
     this.thumb = this.slider.createDiv({ cls: "kw-speech-thumb" });
 
     this.hintEl = this.root.createDiv({ cls: "kw-speech-hint" });
-    this.onExport = options.onExport;
+    // 1.1.0：旧的降级长文与两个导出按钮已删除；
+    // 该位置现在由 NoteModal 的「任务安排」编辑区使用。
     this.onRateChange = options.onRateChange;
-    this.fallbackEl = this.root.createDiv({ cls: "kw-speech-fallback" });
-    this.fallbackEl.createDiv({
-      cls: "kw-hint",
-      // U-6/P0-3：云端方案仍可用（设置页「安卓语音预设」），不再宣称"已搁置"。
-      text: "Android 的 WebView 通常不提供 Web Speech；可在设置页「安卓语音预设」配置云端神经语音。也可把朗读稿复制到剪贴板或保存到库内，再用系统「随选朗读 / 选择即朗读」发声。",
-    });
-    const fallbackRow = this.fallbackEl.createDiv({ cls: "kw-speech-row" });
-    const copy = fallbackRow.createEl("button", {
-      cls: "kw-speech-btn",
-      text: "复制朗读稿",
-    });
-    copy.addEventListener("click", () => {
-      void navigator.clipboard
-        .writeText(this.speech.getPlainText())
-        .then(() => this.hintEl.setText("朗读稿已复制，可粘贴到系统朗读或笔记中。"))
-        .catch(() => this.hintEl.setText("复制失败，请改用「保存朗读稿到库内」。"));
-    });
-    const save = fallbackRow.createEl("button", {
-      cls: "kw-speech-btn",
-      text: "保存朗读稿到库内",
-    });
-    save.addEventListener("click", () => {
-      if (!this.onExport) {
-        this.hintEl.setText("当前入口未提供保存能力，请改用复制。");
-        return;
-      }
-      this.onExport(this.speech.getPlainText());
-      this.hintEl.setText("已保存到「知识管理工作台/朗读稿」，可用系统朗读打开。");
-    });
 
     this.playBtn.addEventListener("click", () => this.speech.play());
     this.pauseBtn.addEventListener("click", () => this.speech.pause());
@@ -196,7 +164,6 @@ export class SpeechBar {
       ? `${state.preview.slice(0, 60)}${state.preview.length > 60 ? "…" : ""}`
       : "";
     this.engineEl.setText(state.engineLabel);
-    this.fallbackEl.classList.toggle("kw-hidden", state.supported);
     this.hintEl.setText(
       state.message || preview || "点「朗读」开始听这篇笔记；进度可拖动，关闭窗口会保存断点。",
     );

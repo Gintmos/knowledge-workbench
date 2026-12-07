@@ -11,7 +11,8 @@ import {
 export const TAB_ORDER: WorkbenchTab[] = ["today", "review", "stats", "history"];
 
 export const TAB_LABELS: Record<WorkbenchTab, string> = {
-  today: "今日",
+  // 1.1.0：显示名改为「待办」，内部 id 仍为 today —— data.json 的 view.tab / 命令 id 零迁移。
+  today: "待办",
   review: "复习",
   stats: "统计",
   history: "浏览历史",
@@ -30,11 +31,11 @@ export function isTab(value: unknown): value is WorkbenchTab {
 }
 
 /**
- * 今日卡片标题：折叠前后完全一致，且不附带「（X 项待处理）」之类的计数备注。
- * 计数只在展开后的分组里显示。
+ * 待办卡片标题：折叠前后完全一致，且不附带「（X 项待处理）」之类的计数备注。
+ * 计数只在展开后的分组里显示。复习项自 1.1.0 起只在「复习」页展示。
  */
 export function todayCardTitle(day: string): string {
-  return `今日 · ${day}`;
+  return `待办 · ${day}`;
 }
 
 /** 按类型分组，用于展开后的分组清单；items 已由 TaskService 排好序。 */

@@ -53,6 +53,55 @@
   display: block;
 }
 
+/* 1.1.0：待办 / 复习页顶部搜索框，窄栏自动换行。 */
+.kw-search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1, 4px) var(--size-4-2, 8px);
+  padding: 0 var(--size-4-1, 4px) var(--size-4-3, 12px);
+}
+
+.kw-search-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-modifier-form-field);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+
+.kw-search-input::placeholder {
+  color: var(--text-faint);
+}
+
+.kw-search-clear {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s, 4px);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kw-search-clear:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.kw-search-summary {
+  flex: 1 1 100%;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
 .kw-card {
   background: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
@@ -374,6 +423,58 @@
   border-bottom: 1px solid var(--background-modifier-border);
 }
 
+/* 1.1.0：播放器下方的任务安排编辑区（仅从待办 / 复习入口出现）。 */
+.kw-task-editor {
+  margin: var(--size-4-2, 8px) 0;
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+}
+
+.kw-task-editor-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.kw-task-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-3, 12px);
+}
+
+.kw-task-editor-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-ui-smaller);
+}
+
+.kw-task-editor-row input[type="date"] {
+  width: 150px;
+}
+
+.kw-task-editor-row .kw-task-every {
+  width: min(230px, 48vw);
+}
+
+.kw-task-save {
+  margin-top: var(--size-4-2, 8px);
+}
+
+.kw-task-editor-hint {
+  margin-top: 6px;
+}
+
+/* 点待办名打开弹窗后，短时高亮命中的任务行。 */
+.kw-task-target {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+  background: var(--background-modifier-hover);
+}
+
 .kw-modal-frontmatter {
   margin-top: var(--size-4-2, 8px);
 }
@@ -624,12 +725,6 @@
   font-size: var(--font-ui-smaller);
 }
 
-.kw-speech-fallback {
-  margin-top: var(--size-4-2, 8px);
-  padding-top: var(--size-4-2, 8px);
-  border-top: 1px solid var(--background-modifier-border);
-}
-
 .kw-error-card {
   border: 1px solid var(--text-error);
 }
@@ -851,9 +946,49 @@
 }
 
 .kw-quickstart-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--size-4-2, 8px);
   margin: 0;
-  padding-left: 1.4em;
-  line-height: 1.7;
+  padding: 0;
+  list-style: none;
+}
+
+.kw-quickstart-step-title {
+  color: var(--text-normal);
+  font-weight: 600;
+  font-size: var(--font-ui-small);
+}
+
+.kw-quickstart-step-desc {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.6;
+}
+
+/* 1.1.0：朗读设置折叠组，默认只显示「朗读方式 / 朗读能力 + 三组入口」。 */
+.kw-settings-fold {
+  margin: 0 0 var(--size-4-2, 8px);
+  padding: 0 var(--size-4-3, 12px);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-secondary);
+}
+
+.kw-settings-fold-summary {
+  padding: var(--size-4-2, 8px) 0;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kw-settings-fold-hint {
+  padding-bottom: var(--size-4-2, 8px);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  line-height: 1.6;
 }
 
 /* ── v1.0.6：标签管理弹窗 ── */

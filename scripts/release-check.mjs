@@ -197,8 +197,8 @@ const chartTs = read(join(SRC, "ui", "Chart.ts"));
 const uiModelTs = read(join(SRC, "domain", "uiModel.ts"));
 check(
   "界面形态",
-  "今日页签与卡片标题统一为「今日」",
-  /today:\s*"今日"/.test(uiModelTs) && /`今日 · \$\{day\}`/.test(uiModelTs),
+  "待办页签与卡片标题统一为「待办」（内部 id 仍为 today）",
+  /today:\s*"待办"/.test(uiModelTs) && /`待办 · \$\{day\}`/.test(uiModelTs),
   "TAB_LABELS / todayCardTitle",
 );
 check(
@@ -565,6 +565,133 @@ check(
     settingsTabSrc.includes('cloudKeyInput?.setValue("")') &&
     /config\.key\.trim\(\)\.length > 0/.test(read(join(SRC, "speech", "cloud.ts"))),
   "src/ui/SettingsTab.ts + src/speech/cloud.ts",
+);
+
+// ── 5d. 1.1.0：页签分工 / 任务定位编辑 / 功能移除 ─────────────
+const noteModalSrc = read(join(SRC, "ui", "NoteModal.ts"));
+const taskEditSrc = read(join(SRC, "domain", "taskEdit.ts"));
+const frontmatterSrc = read(join(SRC, "data", "FrontmatterService.ts"));
+check(
+  "1.1.0",
+  "待办页不渲染复习项，复习页不再有批量应用按钮",
+  workbenchViewSrc.includes('item.kind !== "review"') &&
+    !workbenchViewSrc.includes("应用复习排期到笔记"),
+  "WorkbenchView.ts",
+);
+check(
+  "1.1.0",
+  "任务安排编辑纯函数 + 弹窗内编辑区 + 原文行号定位",
+  /export function editTaskSchedule/.test(taskEditSrc) &&
+    noteModalSrc.includes("renderTaskEditor") &&
+    noteModalSrc.includes("eState: { line }") &&
+    noteModalSrc.includes("setCursor({ line, ch: 0 })") &&
+    mainSrc.includes("async editTaskSchedule(") && mainSrc.includes("patchTaskSchedule("),
+  "taskEdit.ts + NoteModal.ts + main.ts",
+);
+check(
+  "1.1.0",
+  "朗读稿功能整链清零（UI / 服务 / 主入口）",
+  [speechBarSrc, noteModalSrc, mainSrc, speechServiceSrc].every(
+    (src) => !src.includes("朗读稿") && !src.includes("getPlainText"),
+  ),
+  "SpeechBar.ts / NoteModal.ts / main.ts / SpeechService.ts",
+);
+check(
+  "1.1.0",
+  "三个批量写回入口、两个开关与 writeSummary 全部删除",
+  [mainSrc, settingsTabSrc, workbenchViewSrc, frontmatterSrc].every(
+    (src) =>
+      !src.includes("applyReviewPlan") &&
+      !src.includes("writeSummaries") &&
+      !src.includes("writeSummary") &&
+      !src.includes("writeSummaryToFrontmatter") &&
+      !src.includes("writeReviewToFrontmatter"),
+  ) &&
+    !read(join(SRC, "types.ts")).includes("writeSummaryToFrontmatter"),
+  "main.ts / SettingsTab.ts / WorkbenchView.ts / FrontmatterService.ts / types.ts",
+);
+check(
+  "1.1.0",
+  "1.1.0 行为回归单测齐备（v110.test.ts）",
+  existsSync(join(SRC, "__tests__", "v110.test.ts")) &&
+    ["01", "02", "03", "04", "05", "06", "07", "08", "09"].every((tag) =>
+      read(join(SRC, "__tests__", "v110.test.ts")).includes(`1.1.0 ${tag}`),
+    ),
+  "src/__tests__/v110.test.ts",
+);
+
+// ── 5e. 1.1.0 增量：搜索 / 设置页精简 / .ics 与目录导出 ──────
+const itemSearchSrc = read(join(SRC, "domain", "itemSearch.ts"));
+const pluginDataSrc = read(join(SRC, "domain", "pluginData.ts"));
+const catalogSrc = read(join(SRC, "domain", "catalog.ts"));
+check(
+  "1.1.0 增量",
+  "待办 / 复习页搜索：纯函数模块 + 两页顶部接入 + 样式",
+  /export function normalizeSearchQuery/.test(itemSearchSrc) &&
+    /export function filterTodayItems/.test(itemSearchSrc) &&
+    /export function filterReviewPlanItems/.test(itemSearchSrc) &&
+    workbenchViewSrc.includes("renderSearchBar(") &&
+    workbenchViewSrc.includes("kw-search-input") &&
+    workbenchViewSrc.includes("queueSearchRender") &&
+    css.includes(".kw-search-bar") &&
+    css.includes(".kw-search-input"),
+  "itemSearch.ts + WorkbenchView.ts + styles.css",
+);
+check(
+  "1.1.0 增量",
+  "设置页快速上手大白话，删除索引 / 批量标签入口，朗读三组折叠",
+  !settingsTabSrc.includes("索引与备份") &&
+    !settingsTabSrc.includes('setName("批量管理标签")') &&
+    settingsTabSrc.includes("今天做什么") &&
+    settingsTabSrc.includes("该复习什么") &&
+    settingsTabSrc.includes("别忘时间") &&
+    settingsTabSrc.includes("createSpeechGroup") &&
+    settingsTabSrc.includes("电脑上的自然语音（Edge）") &&
+    settingsTabSrc.includes("手机 / 自定义语音") &&
+    settingsTabSrc.includes("更多朗读偏好"),
+  "SettingsTab.ts",
+);
+check(
+  "1.1.0 增量",
+  "统计页标签入口与底层标签链路保留（仅设置页入口删除）",
+  workbenchViewSrc.includes("kw-manage-tags") &&
+    workbenchViewSrc.includes("this.plugin.openTagManager()") &&
+    mainSrc.includes("openTagManager") &&
+    mainSrc.includes('id: "manage-tags"'),
+  "WorkbenchView.ts + main.ts",
+);
+check(
+  "1.1.0 增量",
+  "手动索引命令删除，.ics 默认启用 / 路径固定并并入导出",
+  !mainSrc.includes('id: "rebuild-index"') &&
+    !mainSrc.includes('id: "write-index-snapshot"') &&
+    !settingsTabSrc.includes(".ics 路径") &&
+    !settingsTabSrc.includes("启用 .ics 提醒文件") &&
+    settingsTabSrc.includes("日历提醒文件（.ics）") &&
+    settingsTabSrc.includes("知识管理工作台/提醒.ics") &&
+    pluginDataSrc.includes("icsEnabled: true") &&
+    pluginDataSrc.includes("icsPath: DEFAULT_SETTINGS.icsPath"),
+  "main.ts + SettingsTab.ts + pluginData.ts",
+);
+check(
+  "1.1.0 增量",
+  "笔记目录按文件夹与子目录导出，不再跟随分类维度",
+  /export function renderCatalog/.test(catalogSrc) &&
+    catalogSrc.includes("文件夹结构") &&
+    catalogSrc.includes("ROOT_LABEL") &&
+    !catalogSrc.includes("primaryCategory") &&
+    !catalogSrc.includes("classifyBy") &&
+    mainSrc.includes("renderCatalog(notes)"),
+  "catalog.ts + main.ts",
+);
+check(
+  "1.1.0 增量",
+  "1.1.0 增量行为回归单测齐备（v113.test.ts）",
+  existsSync(join(SRC, "__tests__", "v113.test.ts")) &&
+    ["10", "11", "12", "13", "14", "15"].every((tag) =>
+      read(join(SRC, "__tests__", "v113.test.ts")).includes(`1.1.0 ${tag}`),
+    ),
+  "src/__tests__/v113.test.ts",
 );
 
 // ── 6. 输出 ───────────────────────────────────────────────────

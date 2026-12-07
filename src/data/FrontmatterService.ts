@@ -26,15 +26,6 @@ export class FrontmatterService {
     );
   }
 
-  async writeSummary(file: TFile, summary: string): Promise<void> {
-    await this.app.fileManager.processFrontMatter(
-      file,
-      (frontmatter: Record<string, unknown>) => {
-        frontmatter["kw-summary"] = summary;
-      },
-    );
-  }
-
   /** v1.0.6：就地标记完成——写 status: done（逾期 / 到期项）。 */
   async writeStatus(file: TFile, status: string): Promise<void> {
     await this.app.fileManager.processFrontMatter(

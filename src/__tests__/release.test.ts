@@ -241,10 +241,10 @@ test("基线 16 · 手机端 .ics 状态标记 mobile（不下载、只写库内
   assert.equal(emptyIcsState(s, false).path, DEFAULT_SETTINGS.icsPath);
 });
 
-test("基线 17 · 设置默认值安全：三个写回开关全关、自动续读关闭", () => {
+test("基线 17 · 设置默认值安全：批量写回开关已删除、自动续读关闭", () => {
   const s = normalizeSettings({});
-  assert.equal(s.writeSummaryToFrontmatter, false);
-  assert.equal(s.writeReviewToFrontmatter, false);
+  assert.equal("writeSummaryToFrontmatter" in s, false);
+  assert.equal("writeReviewToFrontmatter" in s, false);
   assert.equal(s.speechAutoResume, false);
   assert.equal(s.speechPreferChineseVoice, true);
   assert.equal(s.classifyBy, "tag");
@@ -422,15 +422,18 @@ test("P6 14 · 发布材料说明零网络、.ics 替代推送与手机朗读限
 });
 
 // ── v1.0.2 三项改动回归 ─────────────────────────────────────
-test("v1.0.2 01 · 今日页签与卡片标题为「今日」，清单不再有「打开原文」按钮", () => {
+test("v1.0.2 / 1.1.0 · 待办页签与卡片标题为「待办」，清单不再有「打开原文」按钮", () => {
   const model = source(join("src", "domain", "uiModel.ts"));
-  assert.ok(model.includes('today: "今日"'));
-  assert.ok(model.includes("`今日 · ${day}`"));
+  assert.ok(model.includes('today: "待办"'));
+  assert.ok(model.includes("`待办 · ${day}`"));
   const view = source(join("src", "ui", "WorkbenchView.ts"));
   const history = source(join("src", "ui", "HistoryView.ts"));
   assert.equal(view.includes('text: "打开原文"'), false);
   assert.equal(history.includes('text: "打开原文"'), false);
   assert.equal(model.includes("今日要处理"), false);
+  // 1.1.0：待办页不渲染复习项，复习页也不再有批量应用按钮。
+  assert.ok(view.includes('item.kind !== "review"'), "待办页须过滤 review");
+  assert.equal(view.includes("应用复习排期到笔记"), false, "批量按钮须删除");
 });
 
 test("v1.0.2 02 · 统计页只有列表内横向条形，没有上方纵向 SVG 柱状图", () => {
@@ -506,7 +509,7 @@ test("P2-5 01 · UI 自动冒烟脚本已接入 npm 清单且保持只读边界"
   assert.ok(smoke.includes("ui-smoke.json"), "须输出结构化报告");
   assert.ok(smoke.includes("不改笔记"), "须声明只读边界（不改笔记 / 不写 frontmatter）");
   assert.ok(smoke.includes("CDP_SETTINGS_TITLE"), "设置 popout 须支持按标题定位");
-  assert.ok(smoke.includes("open-workbench-today"), "验证结束须停回「今日」");
+  assert.ok(smoke.includes("open-workbench-today"), "验证结束须停回「待办」");
   for (const sel of ["kw-speech-engine", "kw-speech-rate", "kw-fm-grid", "kw-gateway-status", "kw-footer"]) {
     assert.ok(smoke.includes(sel), `冒烟缺少 ${sel} 的界面断言`);
   }

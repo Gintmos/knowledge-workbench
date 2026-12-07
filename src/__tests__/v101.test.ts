@@ -254,12 +254,13 @@ test("首选引擎可用时优先；失败后自动回退系统语音并重说�
   service.dispose();
 });
 
-test("两端都不可用时提供朗读稿，且 engineLabel 为不可用", () => {
+test("两端都不可用时给出明确中文提示，且 engineLabel 为不可用", () => {
   const service = speechHarness(null, null);
   assert.equal(service.supported, false);
   assert.equal(service.getSnapshot().engineLabel, "不可用");
   service.prepare("a.md", "笔记", "第一句。第二句。");
-  assert.ok(service.getPlainText().includes("第一句"));
+  // 1.1.0：朗读稿导出已删除，只保留「配置 Edge / 自定义网关」的引导文案。
   assert.ok(service.getSnapshot().message.includes("当前设备不支持朗读"));
+  assert.ok(service.getSnapshot().message.includes("自定义 TTS 网关"));
   service.dispose();
 });

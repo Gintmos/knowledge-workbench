@@ -358,12 +358,20 @@ test(".ics：VCALENDAR / VEVENT / VALARM 结构、CRLF 与转义写入", () => {
 });
 
 // ── 设置新增字段 ──────────────────────────────────────────────
-test("设置：P3 新增字段默认值与旧数据兼容", () => {
+test("设置：P3 字段默认值与旧数据兼容（1.1.0 已删除两个批量写回开关）", () => {
   const settings = normalizeSettings({});
   assert.equal(settings.classifyBy, "tag");
-  assert.equal(settings.writeReviewToFrontmatter, false);
   assert.equal(settings.icsEnabled, true);
-  assert.equal(settings.writeSummaryToFrontmatter, false);
-  assert.equal(normalizeSettings({ classifyBy: "folder", icsEnabled: false }).classifyBy, "folder");
+  assert.equal("writeReviewToFrontmatter" in settings, false);
+  assert.equal("writeSummaryToFrontmatter" in settings, false);
+  const legacy = normalizeSettings({
+    classifyBy: "folder",
+    icsEnabled: false,
+    icsPath: "自定义/提醒.ics",
+  });
+  assert.equal(legacy.classifyBy, "folder");
+  // 1.1.0：.ics 默认启用且路径固定，旧 data.json 的关闭 / 自定义路径不再生效。
+  assert.equal(legacy.icsEnabled, true);
+  assert.equal(legacy.icsPath, DEFAULT_SETTINGS.icsPath);
   assert.equal(normalizeSettings({ classifyBy: "非法值" }).classifyBy, "tag");
 });

@@ -1,7 +1,7 @@
 {
   "id": "knowledge-workbench",
   "name": "Knowledge Workbench",
-  "version": "1.0.10",
+  "version": "1.1.0",
   "minAppVersion": "1.7.2",
   "description": "Organize vault notes by tags, track due and review tasks, and read notes aloud. Works offline by default; only optional neural speech uses the network.",
   "author": "Gintmos",

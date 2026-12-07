@@ -51,7 +51,8 @@ export function normalizeSettings(raw: unknown): WorkbenchSettings {
   return {
     staleDays,
     reviewIntervals: intervals.length ? intervals : [...DEFAULT_SETTINGS.reviewIntervals],
-    icsPath: nonEmptyString(source["icsPath"], DEFAULT_SETTINGS.icsPath),
+    // 1.1.0：路径固定，设置页不再允许修改；旧 data.json 字段仅兼容读取后忽略。
+    icsPath: DEFAULT_SETTINGS.icsPath,
     indexPath: nonEmptyString(source["indexPath"], DEFAULT_SETTINGS.indexPath),
     speechRate,
     speechPreferChineseVoice:
@@ -105,19 +106,11 @@ export function normalizeSettings(raw: unknown): WorkbenchSettings {
       typeof source["cloudTtsStyle"] === "string"
         ? source["cloudTtsStyle"]
         : DEFAULT_SETTINGS.cloudTtsStyle,
-    writeSummaryToFrontmatter:
-      typeof source["writeSummaryToFrontmatter"] === "boolean"
-        ? source["writeSummaryToFrontmatter"]
-        : DEFAULT_SETTINGS.writeSummaryToFrontmatter,
+    // 1.1.0：1.0.x 的两个批量写回开关字段已无消费者，
+    // 逐字段构造时自然忽略，无需迁移或清理用户 data.json。
     classifyBy: source["classifyBy"] === "folder" ? "folder" : "tag",
-    writeReviewToFrontmatter:
-      typeof source["writeReviewToFrontmatter"] === "boolean"
-        ? source["writeReviewToFrontmatter"]
-        : DEFAULT_SETTINGS.writeReviewToFrontmatter,
-    icsEnabled:
-      typeof source["icsEnabled"] === "boolean"
-        ? source["icsEnabled"]
-        : DEFAULT_SETTINGS.icsEnabled,
+    // 1.1.0：.ics 默认启用且不再提供关闭开关；旧 data.json 里的 false 也视为启用。
+    icsEnabled: true,
   };
 }
 

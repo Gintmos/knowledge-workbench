@@ -1,178 +1,245 @@
 # Knowledge Workbench
 
-**Knowledge Workbench** is a local-first Obsidian plugin that turns your vault into a lightweight knowledge workbench: classify notes by tags or folders, track due and overdue tasks, schedule spaced reviews, and read notes aloud in place. No backend, no account, no telemetry — all data stays inside your vault.
+一个把所有事都留在你自己的笔记库里的 Obsidian 小工具：今天做什么、哪些该复习、顺手听笔记，打开一个面板就够了。不用注册账号，不用云端服务，默认不联网。
 
-> **默认离线、不联网，朗读是唯一允许联网的功能**：可选 Edge 神经语音（桌面、免费无密钥）或自定义 TTS 网关（双端、需你自己的 API 密钥）；其余功能零网络请求，关闭 Obsidian 后不推送提醒，请把 `.ics` 导入系统日历。
+A small Obsidian tool that keeps everything inside your own notes: what to do today, what to review, and listening to your notes — all in one panel. No account, no cloud service, and no network by default.
 
-| 维度 | 说明 |
+> 简单说：**默认离线，朗读是唯一会联网的功能**，而且需要你自己选了才连；其余功能一直不联网。关掉 Obsidian 后不会推送提醒，请把日历文件（`.ics`）导入手机或电脑的系统日历。
+> In short: **offline by default; reading aloud is the only feature that ever uses the network**, and only after you choose to. Everything else stays offline. Reminders are never pushed while Obsidian is closed — import the calendar file (`.ics`) into your phone or computer calendar.
+
+| 一句话问答 / Quick answer | 说明 / Answer |
 | --- | --- |
-| 运行方式 | 本地优先、零后端、不后台常驻；跨设备同步由你既有的同步方案负责 |
-| 双端支持 | `isDesktopOnly: false`，桌面与手机端共用同一份代码（最低 Obsidian `1.7.2`） |
-| 数据真相源 | 笔记 frontmatter；`index.json` 只是可随时重建的派生快照 |
-| 联网边界 | 仅朗读，且必须你主动选择联网引擎；请求只含当前段落文字与音色 |
-| 朗读引擎 | 系统语音（默认离线） / Edge 神经语音（桌面免费） / 自定义 TTS 网关（双端） |
-
-Key features: four tabs (Today / Review / Statistics / History), task-level follow-ups parsed from `- [ ]` items, rule-based four-tier summaries with no LLM, Ebbinghaus review scheduling, all-day `.ics` reminders with advance alarms, bulk tag rename/merge, markdown catalog export, resumable read-aloud, and inline horizontal bar charts for every category.
+| 我的笔记会被上传吗？ / Are my notes uploaded? | 不会。都留在你的库里。 / No. Everything stays in your vault. |
+| 支持手机吗？ / Does it work on mobile? | 支持，电脑和手机用同一份插件。 / Yes — one plugin for both desktop and mobile. |
+| 需要 Obsidian 什么版本？ / What Obsidian version? | 1.7.2 或更新。 / 1.7.2 or newer. |
+| 要联网吗？ / Does it need the internet? | 默认不联网；只有朗读才可能联网。 / No by default; only reading aloud can go online. |
 
 ---
 
-## 目录
+## 中文说明
 
-[安装](#安装) · [五分钟上手](#五分钟上手) · [四个页签](#四个页签) · [任务与催办](#任务与催办) · [复习排期](#复习排期) · [统计与批量操作](#统计与批量操作) · [朗读](#朗读唯一联网能力) · [数据放在哪里](#数据放在哪里) · [设置一览](#设置一览) · [已知限制](#已知限制) · [隐私与安全](#隐私与安全) · [命令清单](#命令清单) · [开发与校验](#开发与校验) · [版本与发布](#版本与发布) · [回滚](#回滚) · [许可证](#许可证)
+### 安装
 
----
+三选一即可：
 
-## 安装
+1. **手动装（想先试试推荐这个）**：把 `main.js`、`manifest.json`、`styles.css` 三个文件放到库里的 `.obsidian/plugins/knowledge-workbench/` 文件夹，重启 Obsidian，再到「设置 → 第三方插件」里打开它。
+2. **从 GitHub 下载**：到 [Releases 页面](https://github.com/Gintmos/knowledge-workbench/releases) 下载 `knowledge-workbench-<版本号>.zip`，解压后把三个文件放到上面的文件夹。下载的版本号和文件里的版本号一致（当前正式版是 `1.1.0`）。
+3. **用 BRAT 自动更新**：在 BRAT 里添加 `https://github.com/Gintmos/knowledge-workbench`，之后跟着 Release 自动更新。
 
-三种方式任选其一：
+插件也已上架 Obsidian 社区插件目录，直接搜 **Knowledge Workbench** 也能装。装好后，点左侧图标，或在命令面板里搜「打开知识管理工作台」即可进入。
 
-1. **手动复制**（推荐先这样试用）
-   把 `main.js`、`manifest.json`、`styles.css` 三个文件放进 `<vault>/.obsidian/plugins/knowledge-workbench/`，重启 Obsidian，在「设置 → 第三方插件」中启用。仓库也提供脚本：`node scripts/link-vault.mjs "<vault 绝对路径>"`。
-2. **GitHub Release**：从 [Releases 页面](https://github.com/Gintmos/knowledge-workbench/releases) 下载 `knowledge-workbench-<version>.zip`，解压后把三个文件放入上述目录。**Release 的 tag 与 `manifest.json` 的 `version` 一致**（当前 `1.0.10`）。
-3. **BRAT 灰度**：在 BRAT 中添加 `https://github.com/Gintmos/knowledge-workbench`，可跟随 Release 自动更新。
+### 三步上手
 
-插件已在 Obsidian 社区插件目录上架，搜索 **Knowledge Workbench** 亦可直接安装。安装后通过左侧 ribbon 图标、命令面板「打开知识管理工作台」或四个页签命令进入。
+1. **今天做什么**：打开「待办」页，到期和该催的事都在这里；点任务名会跳到原文那一句，也能在这里改日期和重复规则。
+2. **哪些要复习**：想反复看的笔记，点「开始复习」；到期后会在「复习」页集中提醒你。
+3. **别忘时间**：到「设置 → 导出 → 日历提醒文件」点「重建」，把生成的 `知识管理工作台/提醒.ics` 导入手机或电脑日历。这样就算没开 Obsidian，也能收到提醒。
 
-## 五分钟上手
+什么都不配置也能用。朗读保持默认的「系统语音」就全程不联网。
 
-1. 给需要跟踪的笔记加 frontmatter 日期：`due: 2026-11-30`（到期）或 `review: 2026-11-30`（复习）。
-2. 在正文任务行写 `- [ ] 交报告 @due(2026-11-30)` 或 `- [ ] 每周复盘 @every(7d)`，即进入「催办 / 待办」与日历。
-3. 打开「今日」页签处理清单；到「统计」页点「重建 .ics」，把 `知识管理工作台/提醒.ics` 导入或订阅到系统日历，关掉 Obsidian 也能收到提醒。
+### 四个页签
 
-不需要任何账号、密钥或外部服务；朗读保持默认的「系统语音」即可全程离线。
-
-## 四个页签
-
-| 页签 | 内容 |
+| 页签 | 你会看到什么 |
 | --- | --- |
-| **今日** | 逾期 / 今日到期 / 催办 / 复习到期 / 待办，按组折叠、组内有「加载更多」；任务行可就地「完成」；顶部显示 `.ics` 状态 |
-| **复习** | 到期复习清单与艾宾浩斯排期（默认 1 / 2 / 4 / 7 / 15 / 30 / 60 天）；点「完成复习」自动推进下一轮 |
-| **统计** | 索引状态（调试指标收进默认折叠的「运行信息」）、`.ics` 状态、「主分类总览」与「标签 / 文件夹」卡片；卡片下半部分**每行一条横向条形图**，点名称或条形在同一卡片内展开该分类的笔记清单，笔记名直达 vault 原文。超过 30 项时显示截断提示 |
-| **浏览历史** | 最近 20 篇，标题即入口，打开带朗读的原文窗口（窗口内可「在 Obsidian 中打开」） |
+| **待办** | 顶部有搜索框，可按笔记名、任务内容、日期、路径找东西；只显示逾期、今天到期、该催的、普通待办四类，复习项不在这里。点任务名可跳到原文并直接编辑。 |
+| **复习** | 顶部同样能搜索；显示今天到期要复习的，以及接下来几轮的安排。点「完成复习」会自动排下一轮。 |
+| **统计** | 笔记按标签或文件夹的分布，每行一条小横条看多少；点开能看这一类有哪些笔记。调试用的数字收在折叠的「运行信息」里。 |
+| **浏览历史** | 最近看过的 20 篇，点标题就能重新打开。 |
 
-渲染全程有兜底：任何异常都会显示错误卡片与「重置视图」，不会留下空白页。旧数据里的坏死筛选值与过时页签会在加载时自动迁移清理。
+万一显示出错，会出现一张错误卡片和「重置视图」按钮，不会留下一片空白。
 
-## 任务与催办
+### 待办和提醒
 
-催办 / 待办来自**正文未完成任务**，不依赖额外数据库：
+待办来自你笔记里没打勾的任务行，例如：
 
 ```markdown
-- [ ] 提交季度报告 @due(2026-11-30)
-- [ ] 每周复盘 @every(7d)
-- [ ] 整理书桌 @due(每周)
+- [ ] 交季度报告 2026-12-24 前
+- [ ] 每周整理一次笔记
 ```
 
-- `@due(日期)` 指定到期日；`@every(周期)` 或「每周 / 每月」等周期词形成重复催办，可在设置里关闭自动识别。
-- 无日期的任务只显示为「待办」，不写进日历。
-- `follow-up` / `follow-up-every` 写在 frontmatter，作为整篇任务级到期兜底。
-- 批量写回 `review` / `kw-summary` 需要「设置开关 + 主动执行命令」双重确认；插件默认不改动你的笔记。
+- 给任务写上日期，它就会进「待办」和日历；写「每周」这类词，就会按周期重复提醒（这个自动识别可以在设置里关掉）。
+- 没写日期的任务只会显示为待办，不进日历。
+- 点任务名打开弹窗后，会直接定位到那一行；播放器下面能改这项任务的日期和重复规则，保存时只改这一行，其它任务和笔记属性都不动。点「在 Obsidian 中打开」也会跳到原文对应行。
 
-**笔记字段**（frontmatter，均可选）：`tags`、`due`、`status`、`updated`、`review`、`review-stage`、`interval`、`ease`、`description` / `summary` / `abstract`、`follow-up` / `follow-up-every`。`interval` / `ease` 为将来扩展预留。
+### 复习
 
-**规则式摘要**（无 LLM、无网络）：frontmatter 摘要 → 正文首个有效段落 → 文件名 + 一级标题 → 文件名，四档回退、截断 120 字，缓存在 `index.json`，仅在文件变动或算法升级时重算。
+想让某篇笔记反复出现，点「开始复习」就行；到期后它会进「复习」页。点「完成复习」，工作台按固定的间隔（默认 1、2、4、7、15、30、60 天）安排下一轮；点「停止复习」就退出这个序列。间隔是固定的，不会按你答得好不好自动调整。
 
-## 复习排期
+### 朗读
 
-「开始复习」是唯一入队入口：写入 `review` / `review-stage`，按艾宾浩斯固定间隔排期；今日清单点「完成复习」自动写回下一轮；「停止复习」删除这两个字段使笔记退出序列。旧默认间隔（1/3/7/15/30）会自动迁移，自定义间隔保留。
+朗读在笔记窗口顶部控制，有播放、暂停、停止、进度条和语速。三种方式：
 
-> 复习采用固定间隔而非 SM-2，不做难度自适应。
+| 方式 | 联网吗 | 用在哪 | 要密钥吗 |
+| --- | --- | --- | --- |
+| 系统语音（默认） | 不联网 | 电脑 + 手机 | 不要 |
+| Edge 自然语音 | 联网，免费 | **仅电脑** | **不要** |
+| 自定义网关（自己填的语音服务） | 联网 | 电脑 + 手机 | 要你自己的密钥 |
 
-## 统计与批量操作
+- **电脑上**：推荐 Edge，免费、不用密钥、声音自然。
+- **手机上**：设置里「朗读 → 手机 / 自定义语音」预置了几个国内能直连的服务（也叫自定义网关），选一个、贴上你自己的密钥就能用。密钥只存在你本机的插件配置里，不写进笔记；想清除，点「清空已保存的 API 密钥」即可。插件不会内置或共享任何账号密钥。
+- 每次联网只发送正在朗读的那一段文字和你选的音色，不上传整篇笔记、文件位置或索引。
 
-- **主分类**：按标签第一段或笔记所在第一层文件夹聚合，逐篇统计不设上限，图表最多取 Top 10。
-- **标签 / 文件夹卡**：列表内横向条形图按篇数比例绘制，明细区可滚动；点条目展开该分类的笔记清单。
-- **管理标签**：批量重命名 / 合并标签，先预览影响篇数，再经弹窗内两步确认执行；可选「同时替换正文内联 `#标签`」（自动保护 frontmatter、代码块与链接锚点，子标签层级保留）。
-- **导出笔记目录**：写出 `知识管理工作台/笔记目录.md`。
+### 你的数据放在哪里
 
-## 朗读（唯一联网能力）
+- 你写在笔记里的东西就是准数，工作台不会改坏它。
+- 工作台会在库里生成一份笔记清单、一份日历提醒文件和一份可选的笔记目录；这些都是可以随时重新生成的，坏了也能自动重建，不会删你的笔记。
+- 朗读设置和你自己填的密钥存在插件自己的配置文件里，只在本机。
 
-朗读引擎在设置页选择，**只有你主动选了联网引擎才会联网**，默认「系统语音」完全离线。
+这些文件都在你的库里，跟着你原有的同步方式走；不依赖旧云端数据。
 
-| 引擎 | 联网 | 平台 | 密钥 | 说明 |
-| --- | --- | --- | --- | --- |
-| 系统语音（默认） | 否 | 桌面 + 手机 | 无 | Web Speech + 规则式韵律；零配置，但 Android WebView 常无系统音色 |
-| Edge 神经语音 | 是 | **仅桌面** | **无需密钥** | 微软「大声朗读」神经语音，7 种普通话 / 方言音色，国内可直连；因需自定义请求头，手机端不可用 |
-| 自定义 TTS 网关 | 是 | 桌面 + 手机 | 你自己的 API Key | 任意 OpenAI `/v1/audio/speech` 兼容服务，用宿主 `requestUrl` 规避 CORS |
+### 设置里有啥
 
-**安卓怎么配**：设置页「安卓语音预设」下拉已预置国内可直连的服务商（阿里云百炼 CosyVoice3 / Qwen-TTS、硅基流动、OpenAI），选中即自动填好服务地址、模型与音色并切到自定义网关，**只需粘贴你自己的 API Key**。这是安卓端获得与桌面一致神经语音效果的唯一可行方案；也可手动填火山引擎 / 腾讯 / 百度等同类网关。完全不想联网时，原文窗口提供「复制朗读稿」「保存朗读稿到库内」，交给系统「随选朗读」即可。
+设置页顶部是三步大白话说明，主体只留「朗读 / 导出 / 关于」几块；朗读的细节收在几个默认折叠的小组里，想调再展开。日历提醒文件默认开启、位置固定，不用你操心，只保留「重建 / 复制」两个按钮。
 
-**密钥与清空**：密钥只保存在本机插件配置 `data.json`，不写入笔记、索引或日志；若 vault 位于同步盘，`data.json` 会随之同步，建议使用服务商的子密钥或只读密钥。设置页「自定义 TTS 网关 → **清空已保存的 API 密钥**」提供一键清除：两步确认后只移除密钥，服务地址 / 模型 / 音色 / 引擎开关全部保持不变；网关会实时读取配置，**密钥清空后立即不再发起联网请求**。
+### 要知道的限制
 
-**交互与稳定性**：朗读窗口有语速下拉（0.75×–2×，设置页也支持 0.5–3 自由值，立即生效并记住）；暂停后拖动进度条再点「继续朗读」可正确续播；已合成音频缓存并预取下一块，开始播放 / 拖动秒开；引擎偶发失败先有限重试，连续失败才回退系统语音。每次联网请求只发送当前段落文字与所选音色。
+- **关掉 Obsidian 不会有推送提醒**。请用日历文件（`.ics`）导入系统日历来提醒自己；这是唯一可靠的办法。
+- **Edge 自然语音只能在电脑用**，手机请用上面说的自定义语音服务；手机上朗读也可能因系统缺少语音而不可用，届时换自定义服务即可。
+- 不提供云端数据导入、每天自动轮询、添加到主屏幕、AI 摘要这类功能。
 
-**关于免费密钥**：Edge 引擎无需任何密钥，是微软免费接口；自定义网关即使服务商提供免费额度，也需要你自己注册账号创建 API Key——插件不内置、也不会共享任何账号或令牌（内置密钥会泄露在公开仓库、被滥用盗刷、且无法轮换）。此前的 Piper / Kokoro / Matcha / sherpa-onnx 本地 WASM 方案因自然度或 Obsidian Electron 运行时兼容性问题已全部移除。
+### 隐私
 
-## 数据放在哪里
+默认不联网，除朗读外所有功能都不联网。朗读用的两种方式（电脑的 Edge、你自己填的语音服务）默认都不开，只有你选了并点了朗读才会连。密钥只存在本机，错误提示也会自动遮掉密钥内容。
 
-| 文件 | 用途 |
-| --- | --- |
-| 笔记 frontmatter | 业务真相源：标签、待办、复习日期等 |
-| `知识管理工作台/index.json` | 可重建的派生索引快照，损坏会自动重建；差异只做只读提示，**插件不会删除任何笔记** |
-| `知识管理工作台/提醒.ics` | 待办与复习的全日日历事件，含提前 1 天 `VALARM`、`DTEND;VALUE=DATE`（次日）与 Outlook / Microsoft 兼容字段 |
-| `知识管理工作台/笔记目录.md` | 仅在点「导出笔记目录」时生成 |
-| `知识管理工作台/朗读稿/*.md` | 仅在点「保存朗读稿到库内」时生成 |
-| Obsidian 插件 `data.json` | 页签位置、浏览历史、朗读断点、设置项（含自填的网关地址与密钥，仅存本机） |
+### 命令清单
 
-这些文件都在 vault 内，随你既有的同步方案跨端；**不导入也不依赖旧云端数据**。
+打开工作台、直达四个页签、重建 / 复制日历提醒、开始 / 停止复习、批量改名或合并标签、导出笔记目录、朗读当前笔记、播放 / 暂停、停止并记住断点。索引由插件自动维护，不用手动重建。
 
-## 设置一览
+### 回滚
 
-设置页分「索引与备份 / .ics 提醒 / 朗读 / 自定义 TTS 网关 / 朗读（通用）/ 导出 / 关于」等分组，每项右侧 **(i)** 可展开说明，常驻的「网关就绪状态条」会即时显示引擎 / 开关 / 地址密钥三态。
+在「设置 → 第三方插件」里禁用或删除插件就行。笔记和库里的数据文件都不会被删掉；工作台生成的笔记清单删了也会在下次启动自动重建。在线版工作台和这个插件互不影响。
 
-可配置：分类维度、复习间隔、自动识别周期词、索引与 `.ics` 路径、朗读引擎、Edge 音色与 Edge 接口版本（微软升级后可热修，403 诊断会显示在「朗读能力」）、**安卓语音预设**、自定义网关的地址 / 密钥 / 模型 / 音色 / 风格 / 启用开关、**清空密钥**、朗读语速、中文音色优先、系统音色、自然韵律与句间停顿、自动续读，以及三个默认关闭的写回开关。联网引擎默认都不启用。
-
-## 已知限制（请务必阅读）
-
-- **关闭 Obsidian 后不会推送提醒**：插件没有后台常驻能力。请把 `知识管理工作台/提醒.ics` 导入或订阅到系统日历（含 `VALARM` 提前 1 天提醒），由系统日历负责触发；插件启动时也只弹一次应用内今日汇总。若 Outlook 仍报解析错误，`dist/ics-samples/` 里有 A（原版）/ B（仅加 DTEND）/ C（全量加固）/ D（多事件）四个对照样本可逐个拖入定位。
-- **Edge 神经语音仅桌面可用**：微软接口要求自定义 Host / Origin / User-Agent 请求头，Android WebView 无法设置；手机端朗读请用「自定义 TTS 网关」（设置页有安卓一键预设）或朗读稿。
-- **自定义网关需你自己的密钥**：插件不内置任何账号、令牌或默认服务地址；预设只填服务商的公开地址 / 模型 / 音色，免费额度用完后按服务商规则计费。
-- **联网仅限朗读**：插件绝不会在无人知晓时联网；只有把引擎切到 Edge 或自定义网关并主动朗读时才发起请求，且只发送当前段落文字与音色。
-- **不提供** ZIP 快照恢复、每日轮询同步、A2HS 添加到主屏幕、LLM 摘要、旧云端数据导入。
-- 复习排期采用固定间隔，不是 SM-2。
-
-## 隐私与安全
-
-- **默认不联网**：除朗读外所有功能都不联网。源码与产物在非语音路径不用 `fetch` / `XMLHttpRequest` / `localStorage` / `indexedDB`，也不含硬编码外部 URL。
-- **朗读是唯一联网例外，且需主动开启**：Edge 引擎（桌面）用 Node `ws` 设置微软接口所需请求头，自定义网关用宿主 `requestUrl`；两者默认都关闭。
-- **Node 模块只服务桌面朗读**：`ws` 会让打包产物带出一组 Node 内置模块 `require`（`crypto` / `net` / `tls` / `http` / `https` / `stream` / `url` / `zlib` / `events` / `buffer` 等）。`edgeEngine.ts` 由 `if (!Platform.isMobile)` 门控的静态字面量动态 `import()` 加载，手机端不会加载该模块；`isDesktopOnly` 保持 `false`。发布自检用白名单守护 `require` 清单，禁止出现 `fs` / `child_process` / `electron`。
-- **密钥只在本机**：`cloudTtsKey` 仅存 `data.json`，不进 `index.json` / `.ics` / 导出目录 / 日志 / 产物；错误回显统一脱敏。需要移除时用设置页「清空密钥」，或手动删掉 `data.json` 中该字段。
-- **请求内容最小化**：不发送笔记路径、文件名、frontmatter、索引或 vault 内容；没有遥测、没有账号体系。
-- 所有 Markdown 渲染走 Obsidian 宿主 `MarkdownRenderer`，不拼接 HTML 字符串。
-
-## 命令清单
-
-打开工作台、四个页签直达、重建索引、写入快照、重建 `.ics`、复制 `.ics`、为当前笔记开始复习、停止当前笔记复习、批量重命名 / 合并标签、导出笔记目录、应用复习排期、写入摘要、朗读当前笔记、播放/暂停朗读、停止朗读并保存断点。笔记原文右上角「更多选项」菜单也提供「开始复习 / 停止复习」。
-
-## 开发与校验
+### 给开发者
 
 ```bash
 npm install
-npm run build            # esbuild 打包 + tsc --noEmit，产出 main.js
-npm run typecheck        # 仅类型检查
-npm run lint             # ESLint
-npm test                 # Node 内置 node:test 回归集
-npm run release:check    # 发布前静态合规自检，输出 dist/release-check.json
-npm run audit:baseline   # 功能验收基线核对
-npm run lint:obsidian    # Obsidian 社区规则本地复核（零依赖，Error 零容忍）
-npm run benchmark        # 9999 篇全链路压测，输出 dist/benchmark-report.json
-npm run ics:samples      # 生成 Outlook 导入对照样本到 dist/ics-samples/
-npm run package          # 构建并产出 dist/knowledge-workbench-<version>.zip
-npm run link-vault       # 复制到工作区内隔离的 test-vault
-npm run smoke:ui         # 真机 CDP 只读 UI 冒烟，输出 dist/ui-smoke.json
+npm run build          # 打包并做类型检查，产出 main.js
+npm run typecheck      # 只做类型检查
+npm run lint           # 代码风格检查
+npm test               # 跑全部回归测试
+npm run release:check  # 发布前静态自检
+npm run audit:baseline # 功能验收基线
+npm run lint:obsidian  # Obsidian 社区规则本地复核
+npm run package        # 构建并产出可分发 zip
 ```
 
-真机自动验收需先以调试端口启动 Obsidian（`Obsidian.exe --remote-debugging-port=9222 --remote-allow-origins=*`），然后运行 `npm run smoke:ui`（或更早的 `node scripts/live-smoke.mjs`）。脚本只读验证插件版本、四页签、页脚离线口径、笔记弹窗、朗读控件、统计卡片顺序、设置页分组 / 网关状态条 / 清空密钥按钮与控制台错误；不修改笔记 frontmatter 与用户设置。明暗主题切换、Edge / 网关真实发声、Outlook 导入与手机端仍需人工走查。
+发布自检、社区规则复核都通过后才算可发布。明暗主题、真实发声、系统日历导入和手机端仍需人工看一眼。
 
-目录：`src/domain/` 纯函数（可单测）、`src/data/` 宿主服务、`src/speech/` 朗读纯函数与引擎、`src/ui/` 视图与设置、`src/__tests__/` 回归测试、`scripts/` 构建与发布脚本。
+---
 
-## 版本与发布
+## English
 
-当前版本 **1.0.10**（`minAppVersion` 1.7.2）。版本号在 `manifest.json` / `package.json` / `package-lock.json` / `versions.json` / `CHANGELOG.md` 保持一致，GitHub Release 的 tag 等于版本号，Release 资产为 `main.js`、`manifest.json`、`styles.css` 与 `knowledge-workbench-<version>.zip`。社区插件目录中的 **Knowledge Workbench** 已上架，发版后由目录侧更新版本，无需重新提交。完整变更历史见 [CHANGELOG.md](CHANGELOG.md)。
+Everything you see below is the English version of the sections above.
 
-## 回滚
+### Installation
 
-在「设置 → 第三方插件」中禁用或删除插件即可。笔记 frontmatter 与 vault 内数据文件都不会被删除；`index.json` 是可重建的派生数据，删除后下次启动会自动重新索引。在线版工作台与本插件彼此独立，互不影响。
+Pick one:
 
-## 许可证
+1. **Copy files manually** (best for a first try): put `main.js`, `manifest.json`, and `styles.css` into `.obsidian/plugins/knowledge-workbench/` inside your vault, restart Obsidian, then enable it under "Settings → Community plugins".
+2. **Download from GitHub**: grab `knowledge-workbench-<version>.zip` from the [Releases page](https://github.com/Gintmos/knowledge-workbench/releases), unzip, and place the three files in the folder above. The downloaded version matches the version inside the files (the latest official Release is `1.1.0`).
+3. **BRAT**: add `https://github.com/Gintmos/knowledge-workbench` in BRAT and it will follow new releases automatically.
 
-MIT，见 [LICENSE](LICENSE)。Copyright (c) 2026 Gintmos。源码仓库与 Release：<https://github.com/Gintmos/knowledge-workbench>。
+The plugin is also listed in the Obsidian community plugin directory — search for **Knowledge Workbench**. After installing, click the ribbon icon or search "open knowledge workbench" in the command palette.
+
+### Quick start
+
+1. **What to do today**: open the "Todo" tab. Due and overdue items are there. Click a task name to jump to that exact line in your note, and edit its date or repeat rule in place.
+2. **What to review**: for any note you want to revisit, click "Start review". When it's due, it shows up on the "Review" tab.
+3. **Don't forget the time**: go to "Settings → Export → Calendar file" and click "Rebuild", then import the generated `知识管理工作台/提醒.ics` into your phone or computer calendar. That way you get reminders even when Obsidian is closed.
+
+No setup required. Leave reading aloud on "System voice" and it stays completely offline.
+
+### The four tabs
+
+| Tab | What you'll see |
+| --- | --- |
+| **Todo** | A search box at the top (by note name, task text, date, or path). Only overdue, due-today, nagging, and normal to-dos show here — reviews are not mixed in. Click a task to jump to its line and edit it. |
+| **Review** | Also searchable. Shows what's due to review today and the upcoming rounds. "Complete review" schedules the next round automatically. |
+| **Statistics** | How your notes are spread across tags or folders, with a small bar per row; click to see the notes in a group. Debug numbers sit in a collapsed "Runtime info" section. |
+| **History** | The last 20 notes you opened; click a title to reopen it. |
+
+If something ever fails to render, an error card with a "Reset view" button appears instead of a blank page.
+
+### Tasks and reminders
+
+To-dos come from unfinished task lines in your notes, for example:
+
+```markdown
+- [ ] Submit the quarterly report by 2026-12-24
+- [ ] Tidy up notes every week
+```
+
+- Add a date and the task appears in "Todo" and in the calendar. Add a word like "weekly" and it repeats on that schedule (auto-detection can be turned off in settings).
+- A task without a date only shows as a to-do and is not added to the calendar.
+- Clicking a task opens a popup positioned at that line. Under the player you can change the date or repeat rule; saving touches only that one line. "Open in Obsidian" also lands on the matching line.
+
+### Review
+
+Click "Start review" on a note you want to revisit. When due, it appears on the "Review" tab. "Complete review" schedules the next round at fixed gaps (1, 2, 4, 7, 15, 30, 60 days by default); "Stop review" removes it from the sequence. The gaps are fixed — there is no difficulty-based adaptation.
+
+### Reading aloud
+
+Playback lives at the top of the note window: play, pause, stop, a progress bar, and speed. Three options:
+
+| Option | Online? | Where | Key needed? |
+| --- | --- | --- | --- |
+| System voice (default) | No | Desktop + mobile | No |
+| Edge natural voice | Yes, free | **Desktop only** | **No** |
+| Your own speech service | Yes | Desktop + mobile | Your own key |
+
+- **On desktop**: Edge is recommended — free, no key, natural-sounding.
+- **On mobile**: under "Reading → Phone / custom voice", several China-friendly services are pre-filled. Pick one, paste your own key, and you're set. The key is stored only on your device, never in your notes; "Clear saved API key" removes it instantly. No account keys are built in or shared.
+- Each request sends only the paragraph being read and your chosen voice — never whole notes, file paths, or the index.
+
+### Where your data lives
+
+- What you write in your notes is the source of truth; the plugin won't corrupt it.
+- The plugin keeps a note list, a calendar file, and an optional note catalog in your vault. All can be regenerated, and a broken one is rebuilt automatically — your notes are never deleted.
+- Reading settings and your own key live in the plugin's own config file, on this device only.
+
+All of these stay in your vault and follow your existing sync setup; nothing depends on old cloud data.
+
+### Settings
+
+The settings page opens with a plain-language three-step guide, then keeps just a few groups: "Reading / Export / About". Reading details are tucked into collapsed sections you can expand. The calendar file is on by default at a fixed location; only "Rebuild / Copy" buttons remain.
+
+### Limitations
+
+- **No push notifications while Obsidian is closed.** Import the calendar file (`.ics`) into your system calendar — that's the reliable way.
+- **Edge natural voice is desktop only.** On mobile use a custom speech service; mobile reading may also be unavailable if the system has no voice installed, in which case switch to a custom service.
+- No cloud import, daily polling, add-to-home-screen, or AI summaries.
+
+### Privacy
+
+Offline by default; every feature except reading aloud stays offline. Both reading options (Edge on desktop, your own service) are off until you choose one and start reading. Keys stay on this device and are masked in error messages.
+
+### Commands
+
+Open the workbench; jump to any of the four tabs; rebuild/copy the calendar file; start/stop review; bulk rename or merge tags; export the note catalog; read the current note; play/pause; stop and remember position. Indexing is automatic — no manual rebuild needed.
+
+### Roll back
+
+Just disable or delete the plugin under "Settings → Community plugins". Your notes and data files are never deleted; the generated note list is rebuilt on next launch. The online workbench and this plugin are independent.
+
+### For developers
+
+```bash
+npm install
+npm run build          # bundle + typecheck, produces main.js
+npm run typecheck
+npm run lint
+npm test
+npm run release:check
+npm run audit:baseline
+npm run lint:obsidian
+npm run package        # build + distributable zip
+```
+
+A release is only ready when the static self-check and community rule checks pass. Light/dark themes, real playback, calendar import, and mobile still need a manual look.
+
+---
+
+## License / 许可证
+
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 Gintmos. Source and releases: <https://github.com/Gintmos/knowledge-workbench>.
+
+完整变更历史见 [CHANGELOG.md](CHANGELOG.md)。 / Full change history: [CHANGELOG.md](CHANGELOG.md).

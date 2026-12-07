@@ -198,11 +198,11 @@ test("FrontmatterService：写回需显式调用，字段与次数可核对", as
   assert.ok(file);
 
   await service.writeReview(file, "2026-11-22", 2);
-  await service.writeSummary(file, "一条规则摘要");
   await service.removeReview(file);
   const fm = app.fileManager.frontmatters.get("a.md") ?? {};
   assert.equal(fm["review"], undefined);
   assert.equal(fm["review-stage"], undefined);
-  assert.equal(fm["kw-summary"], "一条规则摘要");
-  assert.equal(app.fileManager.writes.length, 3);
+  // 1.1.0：writeSummary 已删除，kw-summary 只是兼容读取的旧字段，不再新写。
+  assert.equal(fm["kw-summary"], undefined);
+  assert.equal(app.fileManager.writes.length, 2);
 });

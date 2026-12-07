@@ -7,7 +7,7 @@
  *
  * 为什么仅桌面：2026 年 Edge 端点要求自定义 Host / Origin / User-Agent 头，
  * 浏览器原生 WebSocket 不允许设置这些头（会被 403）。Electron 桌面端可用打包的 Node `ws`
- * 设置；Android WebView 只有原生 WebSocket，无法设置 → 手机端请用「自定义 TTS 网关」或朗读稿。
+ * 设置；Android WebView 只有原生 WebSocket，无法设置 → 手机端请用「自定义 TTS 网关」。
  *
  * 设计约束：
  * - 默认关闭，只有设置里显式选择 Edge 才初始化、才联网；
@@ -208,12 +208,12 @@ async function synthesize(
     const finish = (error?: Error, audio?: Buffer): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      window.clearTimeout(timer);
       try { ws.terminate(); } catch { /* ignore */ }
       if (error) reject(error);
       else resolve(audio ?? Buffer.alloc(0));
     };
-    const timer = setTimeout(
+    const timer = window.setTimeout(
       () => finish(new Error("Edge TTS 合成超时")),
       EDGE_SYNTH_TIMEOUT_MS,
     );
@@ -317,7 +317,7 @@ export function createEdgeEngine(config: EdgeEngineConfig): SpeechEngine {
     label: "Edge 神经语音（在线·免费）",
     supported: () => config.isEnabled(),
     diagnostic: () =>
-      "当前环境无法使用 Edge 神经语音，请改用系统语音、自定义 TTS 网关或朗读稿；若是接口 403，请在设置页「Edge 接口版本」填入最新 Chromium 版本号。",
+      "当前环境无法使用 Edge 神经语音，请改用系统语音或自定义 TTS 网关；若是接口 403，请在设置页「Edge 接口版本」填入最新 Chromium 版本号。",
     getVoices: () => EDGE_VOICES,
     cacheKey: (text, options) =>
       edgeCacheKey(text, currentVoice(), effectiveRate(options)),

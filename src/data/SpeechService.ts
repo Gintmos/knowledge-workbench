@@ -4,8 +4,7 @@
  * - 系统语音 + 规则式韵律为离线兜底；
  * - Edge 神经语音（桌面）/ 自定义 TTS 网关（双端）统一经 preferredEngine 路由器
  *   单路径接入，连续失败经短退避 + 有限重试后回退系统语音，保证朗读连续；
- * - 系统语音不可用（典型为 Android WebView）→ 中文提示 + 复制 / 导出朗读稿，
- *   交给系统「随选朗读」发声。
+ * - 系统语音不可用（典型为 Android WebView）→ 中文提示，引导到设置页配置自定义网关。
  * 服务层只使用宿主 window 定时器（单测注入桩），不直接发网络请求、
  * 不使用 Node/Electron API。原 Piper 本地语音与旧的云端兼容死路径均已移除。
  */
@@ -31,11 +30,11 @@ import type {
 } from "../speech/types";
 
 const UNSUPPORTED_TEXT =
-  "当前设备不支持朗读：请复制 / 保存朗读稿，交给系统「随选朗读」发声。";
+  "当前设备不支持朗读：请在设置页配置 Edge 神经语音（桌面）或自定义 TTS 网关（双端）。";
 const MOBILE_TEXT =
-  "移动端系统语音可能不可用；若无声请使用朗读稿替代路径交给系统朗读。";
+  "移动端系统语音可能不可用；若无声请在设置页「安卓语音预设」配置自定义 TTS 网关。";
 const NO_VOICES_TEXT =
-  "当前设备不支持朗读：系统未提供可用音色（Android WebView 常见）。请复制 / 保存朗读稿交给系统朗读。";
+  "当前设备不支持朗读：系统未提供可用音色（Android WebView 常见）。请在设置页配置自定义 TTS 网关。";
 /** 首选引擎连续失败重试上限：超过后才回退系统语音，避免停顿后偶发抖动误切换。 */
 const PREFERRED_RETRY_LIMIT = 2;
 /**
@@ -220,11 +219,6 @@ export class SpeechService {
           : undefined,
       engineLastError: this.lastPreferredError || undefined,
     };
-  }
-
-  /** Android 无系统音色时给朗读稿替代路径用。 */
-  getPlainText(): string {
-    return this.chunks.map((chunk) => chunk.text).join("\n");
   }
 
   listVoices(): SpeechVoice[] {

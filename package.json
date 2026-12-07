@@ -1,6 +1,6 @@
 {
   "name": "knowledge-workbench",
-  "version": "1.0.10",
+  "version": "1.1.0",
   "private": true,
   "description": "Obsidian plugin: vault-local knowledge classification, tasks, review plan and note reading. Works offline by default; only optional neural speech uses the network.",
   "scripts": {

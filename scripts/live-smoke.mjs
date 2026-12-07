@@ -147,7 +147,7 @@ await step("打开工作台视图与四个页签", async () => {
 });
 
 const TABS = [
-  ["today", "今日"],
+  ["today", "待办"],
   ["review", "复习"],
   ["stats", "统计"],
   ["history", "浏览历史"],
@@ -223,7 +223,7 @@ await step("分类名称链接也能展开清单，且可返回", async () => {
   return { ok: Boolean(clicked) && state?.rows > 0 && Boolean(state?.back) && state?.errorCard === 0, detail: `名称链接点击=${clicked} · 清单 ${state?.rows} 行 · 返回按钮=${state?.back}` };
 });
 
-await step("今日卡片折叠标题一致", async () => {
+await step("待办卡片折叠标题一致", async () => {
   await evalJS(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:open-workbench-today'); return true; })()`, true);
   await sleep(300);
   // 点击会触发整块重渲染，必须每次重新查询节点，不能复用旧引用。
@@ -242,12 +242,12 @@ await step("今日卡片折叠标题一致", async () => {
   const ok = fold && fold.before.title === fold.middle.title && fold.before.title === fold.after.title
     && fold.middle.folded !== fold.before.folded && fold.after.folded === fold.before.folded
     && (fold.middle.rows === 0 || fold.before.rows === 0 || fold.middle.rows !== fold.before.rows)
-    && /^今日 · /.test(fold.before.title) && !/\d+ 项待处理/.test(fold.before.title);
+    && /^待办 · /.test(fold.before.title) && !/\d+ 项待处理/.test(fold.before.title);
   return { ok, detail: fold ? `「${fold.before.title}」标题一致 · 折叠 ${fold.before.folded}→${fold.middle.folded}→${fold.after.folded} · 行数 ${fold.before.rows}→${fold.middle.rows}→${fold.after.rows}` : "未找到折叠按钮" };
 });
 
 await step("笔记弹窗 Markdown 渲染与关闭", async () => {
-  // 回到「今日」并确保清单展开，从今日清单点笔记名打开统一弹窗。
+  // 回到「待办」并确保清单展开，从待办清单点任务名打开统一弹窗。
   await evalJS(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:open-workbench-today'); return true; })()`, true);
   await sleep(380);
   await evalJS(`(() => { const btn = document.querySelector('.kw-fold-btn'); if (btn && btn.classList.contains('is-folded')) btn.click(); return true; })()`, true);
@@ -264,7 +264,7 @@ await step("笔记弹窗 Markdown 渲染与关闭", async () => {
 });
 
 await step("派生文件重建与 UID 稳定", async () => {
-  await evalJS(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:write-index-snapshot'); a.commands.executeCommandById('knowledge-workbench:rebuild-ics'); return true; })()`, true);
+  await evalJS(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:rebuild-ics'); return true; })()`, true);
   await sleep(900);
   const after = await evalJS(`(async () => { const a = ${APP}; return await a.vault.adapter.read('知识管理工作台/提醒.ics'); })()`, true);
   const uids = (s) => [...s.matchAll(/^UID:(.+)$/gm)].map((m) => m[1]).sort();
@@ -336,7 +336,7 @@ await step("插件数据与 vault 文件齐备", async () => {
   return { ok: missing.length === 0, detail: missing.length ? `缺少：${missing.join("、")}` : `${files.length} 个文件齐备` };
 });
 
-// 验收结束：先清除分类选中项，再停回「今日」并展开清单，方便人工继续看。
+// 验收结束：先清除分类选中项，再停回「待办」并展开清单，方便人工继续看。
 await evalJS(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:open-workbench-stats'); return true; })()`, true);
 await sleep(320);
 await evalJS(`(() => { const b = [...document.querySelectorAll('.kw-open-btn')].find(x => x.textContent.includes('返回分类列表')); if (b) b.click(); return true; })()`, true);

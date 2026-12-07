@@ -77,9 +77,9 @@ test("四个页签顺序固定：知识库已取消、浏览历史在最右", ()
   assert.equal(isTab(42), false);
 });
 
-test("今日卡片标题折叠前后一致，且不带「项待处理」计数备注", () => {
+test("待办卡片标题折叠前后一致，且不带「项待处理」计数备注", () => {
   const title = todayCardTitle("2026-11-15");
-  assert.equal(title, "今日 · 2026-11-15");
+  assert.equal(title, "待办 · 2026-11-15");
   assert.equal(title, todayCardTitle("2026-11-15"), "折叠前后应取同一个标题");
   assert.equal(title.includes("项待处理"), false);
   assert.equal(title.includes("（"), false);
@@ -182,9 +182,9 @@ test("分类筛选读写与清除", () => {
   assert.deepEqual(normalizeTabDetail({ knowledgeCategory: "梦境", other: 1 }), { other: 1 });
 });
 
-test("v1.0.2：今日页签与卡片标题统一为「今日」", () => {
-  assert.equal(TAB_LABELS.today, "今日");
-  assert.equal(todayCardTitle("2026-11-15"), "今日 · 2026-11-15");
+test("v1.0.2 / 1.1.0：待办页签与卡片标题统一为「待办」", () => {
+  assert.equal(TAB_LABELS.today, "待办");
+  assert.equal(todayCardTitle("2026-11-15"), "待办 · 2026-11-15");
   assert.equal(TAB_LABELS.history, "浏览历史");
 });
 

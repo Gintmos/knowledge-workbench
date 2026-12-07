@@ -73,9 +73,9 @@ check("B 分类统计", "图表分类限 Top 10、逐篇统计不设上限", "re
 check("C 摘要", "规则式四档摘要，无 LLM / 无网络", "SummaryService 规则抽取",
   /export function/i.test(SRC.summary) && !/requestUrl|\bfetch\(/i.test(SRC.summary),
   ["规则式四档", "无网络调用"]);
-check("C 摘要", "摘要缓存于索引，默认不写回", "缓存 + 默认关闭写回",
-  /summary/i.test(SRC.index) && /writeSummaries/.test(SRC.main),
-  ["索引缓存摘要", "写回为独立命令，默认不自动执行"]);
+check("C 摘要", "摘要缓存于索引，1.1.0 起不再写回 frontmatter", "仅索引缓存",
+  /summary/i.test(SRC.index) && !/writeSummaries/.test(SRC.main) && !/writeSummary/.test(SRC.front),
+  ["索引缓存摘要", "批量写回命令与 writeSummary 已删除"]);
 
 // ── D. 阅读与渲染 ───────────────────────────────────────────
 check("D 阅读", "笔记名直达原文（wiki 链接）", "openLinkText / openFile",
@@ -89,9 +89,10 @@ check("D 阅读", "页面位置恢复 / 浏览历史 20 篇", "file-open 采集 
   ["file-open 采集", "历史持久化到 data.json"]);
 
 // ── E. 今日 / 复习 / 催办待办 ────────────────────────────────
-check("E 今日", "今日四分组：逾期/到期/复习/催办待办", "TodayKind 枚举",
-  /overdue[\s\S]{0,80}followup/.test(SRC.types) && /todo/.test(SRC.types),
-  ["TodayKind: overdue | due | review | followup | todo"]);
+check("E 今日", "待办页四分组 + 复习页独立展示", "TodayKind 枚举 + 渲染层过滤",
+  /overdue[\s\S]{0,80}followup/.test(SRC.types) && /todo/.test(SRC.types)
+    && SRC.view.includes('item.kind !== "review"'),
+  ["TodayKind 仍含 review（.ics / 统计要用）", "待办页过滤 review、复习页集中展示"]);
 check("E 今日", "任务级催办/待办（解析正文 - [ ]）", "taskParse.parseTasks",
   /parseTasks/.test(SRC.tasks) && /- \[ \]/.test(SRC.tasks),
   ["解析未完成任务", "四级判定：@due/@every/frontmatter/中文周期词"]);
@@ -121,9 +122,10 @@ check("G 朗读", "系统语音 + 规则式韵律", "speechSynthesis + 句群分
 check("G 朗读", "可拖进度条 / 断点续读", "SpeechBar + ReadProgress",
   /kw-progress|progress/i.test(SRC.view) || /seek/i.test(SRC.speech),
   ["进度条 seek", "断点持久化"]);
-check("G 朗读", "手机端能力检测 + 中文提示 / 朗读稿降级", "Platform.isMobile",
-  /Platform\.isMobile/.test(SRC.main) && /朗读稿/.test(SRC.view + SRC.settings),
-  ["移动端检测", "朗读稿替代路径"]);
+check("G 朗读", "手机端能力检测 + 自定义网关引导", "Platform.isMobile",
+  /Platform\.isMobile/.test(SRC.main) && /安卓语音预设/.test(SRC.settings)
+    && !/朗读稿/.test(SRC.view + SRC.settings + SRC.speech),
+  ["移动端检测", "云端网关引导（朗读稿路径已删除）"]);
 const BUILT = read("main.js");
 // P1-1：协议常量拆到 edgeProtocol.ts（零 Node 依赖），基线证据覆盖两个文件。
 const EDGE = read("src/speech/edgeEngine.ts") + read("src/speech/edgeProtocol.ts");
@@ -172,18 +174,35 @@ check("G 朗读", "语音联网为唯一例外且受控（Edge 桌面 + 自定�
 // ── H. 设置与标签管理 ────────────────────────────────────────
 check("H 设置", "分组 + (i) 折叠说明 + 版本号", "PluginSettingTab + addInfo",
   /function addInfo/.test(SRC.settings) && /kw-info-btn/.test(SRC.settings)
-    && /kw-info-panel/.test(SRC.settings) && /索引与备份/.test(SRC.settings)
+    && /kw-info-panel/.test(SRC.settings) && !/索引与备份/.test(SRC.settings)
     && /plugin\.manifest\.version/.test(SRC.settings),
-  ["(i) 按钮 + 折叠说明面板（aria-expanded，默认隐藏）", "五组标题", "底部显示 manifest 版本"]);
-check("H 设置", "快速上手 3 步（降低门槛）", "kw-quickstart",
-  /快速上手 3 步/.test(SRC.settings) && /kw-quickstart/.test(SRC.styles),
-  ["快速上手区块 + 样式"]);
-check("H 设置", "批量重命名 / 合并标签（预览 + 二次确认）", "TagManagerModal + tagEdit",
-  /previewTagEdit/.test(SRC.tag) && /TagManagerModal/.test(SRC.main),
-  ["预览影响篇数", "二次确认", "默认只改 frontmatter"]);
-check("H 设置", "导出笔记目录", "catalog.renderCatalog",
-  /renderCatalog/.test(SRC.catalog) && /export-catalog/.test(SRC.main),
-  ["导出到 知识管理工作台/笔记目录.md"]);
+  ["(i) 按钮 + 折叠说明面板（aria-expanded，默认隐藏）", "索引与备份设置块已删除", "底部显示 manifest 版本"]);
+check("H 设置", "快速上手 3 步（大白话功能说明）", "kw-quickstart",
+  /快速上手 3 步/.test(SRC.settings) && /今天做什么/.test(SRC.settings)
+    && /该复习什么/.test(SRC.settings) && /别忘时间/.test(SRC.settings)
+    && /kw-quickstart/.test(SRC.styles),
+  ["快速上手区块 + 三列自适应卡片样式"]);
+check("H 设置", "朗读设置合并为一个标题 + 三个默认折叠组", "createSpeechGroup",
+  /createSpeechGroup/.test(SRC.settings) && /电脑上的自然语音（Edge）/.test(SRC.settings)
+    && /手机 \/ 自定义语音/.test(SRC.settings) && /更多朗读偏好/.test(SRC.settings)
+    && !/setName\("朗读（通用）"\)\.setHeading/.test(SRC.settings),
+  ["全部朗读能力保留，展开状态记在设置页实例"]);
+check("H 设置", "批量重命名 / 合并标签（仅统计页入口 + 底层链路保留）", "TagManagerModal + tagEdit",
+  /previewTagEdit/.test(SRC.tag) && /TagManagerModal/.test(SRC.main)
+    && /kw-manage-tags/.test(SRC.view) && !/setName\("批量管理标签"\)/.test(SRC.settings),
+  ["统计页标签卡片右上角入口", "命令面板入口", "设置页入口已删除"]);
+check("H 设置", "导出笔记目录（按文件夹与子目录）", "catalog.renderCatalog",
+  /renderCatalog/.test(SRC.catalog) && /文件夹结构/.test(SRC.catalog)
+    && !/primaryCategory/.test(SRC.catalog) && /export-catalog/.test(SRC.main),
+  ["导出到 知识管理工作台/笔记目录.md", "含文件夹结构总览"]);
+check("H 设置", ".ics 默认启用并并入导出", "icsEnabled + 导出设置",
+  /icsEnabled:\s*true/.test(SRC.types) && !/启用 \.ics 提醒文件/.test(SRC.settings)
+    && !/\.ics 路径/.test(SRC.settings) && /日历提醒文件（\.ics）/.test(SRC.settings),
+  ["固定路径 知识管理工作台/提醒.ics", "设置页只保留重建 / 复制"]);
+check("H 设置", "待办 / 复习页搜索", "itemSearch + WorkbenchView",
+  /filterTodayItems/.test(SRC.view) && /filterReviewPlanItems/.test(SRC.view)
+    && /kw-search-input/.test(SRC.styles),
+  ["两页顶部搜索框", "过滤发生在分页之前", "搜索词不写 data.json"]);
 
 // ── I. 工程约束 ────────────────────────────────────────────
 check("I 工程", "isDesktopOnly = false（双端同一份代码）", "manifest",
@@ -228,7 +247,7 @@ check("I 工程", "P2-5 UI 结论脚本化（CDP 只读冒烟 + 结构化报告�
     /kw-fm-grid/.test(UI_SMOKE) &&
     /"smoke:ui"/.test(SRC.pkg),
   ["覆盖版本栏 / 四页签 / 页脚离线口径 / U-1 引擎标签 / 语速 5 档 / U-9 属性折叠 / U-3 卡片顺序 / 设置页",
-   "只读 DOM + 打开视图弹窗，验证结束关闭弹窗并停回「今日」"]);
+   "只读 DOM + 打开视图弹窗，验证结束关闭弹窗并停回「待办」"]);
 check("I 工程", "P2-6/P2-7 globalThis 与裸 rAF 清零并提升为 Error 级", "lint:obsidian 基线 0",
   /"no-global-this":\s*0/.test(OBSIDIAN_LINT) &&
     /"prefer-active-window \/ 裸 requestAnimationFrame":\s*0/.test(OBSIDIAN_LINT) &&
@@ -263,7 +282,7 @@ check("J 复审V2", "P2-1~8 复审修复有行为级回归", "p3.test.ts",
     (tag) => P3_TEST.includes(tag),
   ),
   ["P2-1 自由语速动态档", "P2-2 Piper 残留清零", "P2-3 死状态清零",
-   "P2-4 截断提示", "P2-5 折叠持久", "P2-6 今日页懒加载",
+   "P2-4 截断提示", "P2-5 折叠持久", "P2-6 待办页懒加载",
    "P2-7 弹窗两步确认替代原生 confirm", "P2-8 音色下拉随 voiceschanged 刷新"]);
 
 check("J 复审V2", "清空密钥按钮可移除本机凭据且网关立即不再联网", "SettingsTab / cloud",

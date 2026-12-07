@@ -39,7 +39,7 @@ function toNumber(text: string): number | null {
 }
 
 /** 解析 @every(...) 内容为天数；支持 Nd / Nw / Nm / Ny 与英文、中文别名。 */
-function parseEvery(content: string): number | null {
+export function parseEvery(content: string): number | null {
   const text = content.trim();
   const unit = text.match(/^(\d+)\s*([dwmNy年周月天日])$/i);
   if (unit) {
@@ -61,7 +61,7 @@ function parseEvery(content: string): number | null {
 }
 
 /** 从文本里去掉周期/日期标记，得到干净的可读任务描述。 */
-function cleanText(text: string): string {
+export function cleanText(text: string): string {
   return text
     .replace(/@due\s*[（(][^)）]*[)）]/gi, "")
     .replace(/@every\s*[（(][^)）]*[)）]/gi, "")

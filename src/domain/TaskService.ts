@@ -139,6 +139,7 @@ function collectTasks(
         detail: "",
         task: {
           text: task.text,
+          due: task.due,
           line: task.line,
           periodDays: task.periodDays,
           source: task.source,

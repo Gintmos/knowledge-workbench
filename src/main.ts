@@ -1,6 +1,10 @@
 import { Notice, Platform, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { renderCatalog } from "./domain/catalog";
 import { previewTagEdit } from "./domain/tagEdit";
+import {
+  editTaskSchedule as patchTaskSchedule,
+  type TaskSchedulePatch,
+} from "./domain/taskEdit";
 import { startReview } from "./domain/ReviewService";
 import { replaceInlineTags } from "./domain/inlineTags";
 import { FrontmatterService } from "./data/FrontmatterService";
@@ -8,7 +12,7 @@ import { SpeechService } from "./data/SpeechService";
 import { StoreService } from "./data/StoreService";
 import { VaultIndexService } from "./data/VaultIndexService";
 import { WorkbenchService } from "./data/WorkbenchService";
-import { planReview, nextReviewDate } from "./domain/ReviewService";
+import { nextReviewDate } from "./domain/ReviewService";
 import { todayString } from "./domain/TaskService";
 import { TAB_LABELS, TAB_ORDER } from "./domain/uiModel";
 import { createCloudTtsEngine } from "./speech/cloud";
@@ -19,7 +23,7 @@ import { NoteModal } from "./ui/NoteModal";
 import { TagManagerModal } from "./ui/TagManagerModal";
 import { WorkbenchView } from "./ui/WorkbenchView";
 import { WorkbenchSettingTab } from "./ui/SettingsTab";
-import type { PluginData, WorkbenchTab } from "./types";
+import type { PluginData, TaskRef, WorkbenchTab } from "./types";
 import { VIEW_TYPE_WORKBENCH } from "./types";
 
 export default class KnowledgeWorkbenchPlugin extends Plugin {
@@ -63,7 +67,7 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
     const domEngine = createDomSpeechEngine(() => this.speech?.onVoicesChanged());
     // Edge 引擎依赖 Node 的 crypto / ws（需自定义 Host/Origin/UA 头），
     // 只在桌面端动态加载：手机 WebView 无 Node require，绝不 import 该模块，
-    // 否则会在插件加载阶段就崩溃。Android 请用自定义 TTS 网关或朗读稿。
+    // 否则会在插件加载阶段就崩溃。Android 请用自定义 TTS 网关。
     if (!Platform.isMobile) {
       try {
         const { createEdgeEngine } = await import("./speech/edgeEngine");
@@ -142,18 +146,7 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
       });
     }
 
-    this.addCommand({
-      id: "rebuild-index",
-      name: "重建知识索引",
-      callback: () => this.index.rescan(),
-    });
-
-    this.addCommand({
-      id: "write-index-snapshot",
-      name: "立即写入 index.json 快照",
-      callback: () => this.index.writeNow(),
-    });
-
+    // 1.1.0：手动重建索引 / 写入快照命令已删除；自动索引在启动、文件事件与卸载时维护。
     this.addCommand({
       id: "rebuild-ics",
       name: "重建 .ics 提醒文件",
@@ -169,22 +162,6 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "apply-review-plan",
-      name: "应用复习排期到 frontmatter（会修改笔记）",
-      callback: () => {
-        void this.applyReviewPlan();
-      },
-    });
-
-    this.addCommand({
-      id: "write-summaries",
-      name: "把规则摘要写入笔记 frontmatter（会修改笔记）",
-      callback: () => {
-        void this.writeSummaries();
-      },
-    });
-
-    this.addCommand({
       id: "read-current-note",
       name: "朗读当前笔记",
       callback: () => {
@@ -196,7 +173,6 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
         new NoteModal(this.app, file, {
           speech: this.speech,
           autoPlay: true,
-          onExport: (title, text) => void this.saveSpeechDraft(title, text),
           onRateChange: (rate) => this.store.updateSettings({ speechRate: rate }),
           onStartReview: () => void this.startReviewCurrent(file),
           onStopReview: () => void this.stopReviewCurrent(file),
@@ -316,8 +292,8 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
       }
       new Notice(
         parts.length
-          ? `知识管理工作台：${parts.join("、")}。详情见工作台「今日」。`
-          : "知识管理工作台：今日没有待处理事项。",
+          ? `知识管理工作台：${parts.join("、")}。详情见工作台「待办」与「复习」。`
+          : "知识管理工作台：待办清单没有待处理事项。",
         6000,
       );
     });
@@ -355,71 +331,37 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
   }
 
   /**
-   * Android 无系统语音时的替代路径：把清洗后的朗读稿写成普通笔记，
-   * 用户可用系统「随选朗读 / 选择即朗读」发声。仅在用户点按钮时写。
+   * 1.1.0：弹窗内编辑单条任务的完成日期 / 循环规则。
+   * 只改原文对应任务行的 @due / @every 标记；行号或文本漂移时拒绝写入。
    */
-  async saveSpeechDraft(title: string, text: string): Promise<void> {
-    const safe = title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60) || "朗读稿";
-    const folder = "知识管理工作台/朗读稿";
-    const target = `${folder}/${safe}.md`;
-    const body = `> 由知识管理工作台生成，供系统朗读使用。\n\n${text}\n`;
+  async editTaskSchedule(
+    path: string,
+    ref: TaskRef,
+    patch: TaskSchedulePatch,
+  ): Promise<boolean> {
+    const file = this.frontmatter.findFile(path);
+    if (!file) {
+      new Notice("找不到原文文件，任务安排未修改。");
+      return false;
+    }
     try {
-      if (!this.app.vault.getAbstractFileByPath(folder)) {
-        await this.app.vault.createFolder(folder);
+      const text = await this.app.vault.read(file);
+      const next = patchTaskSchedule(text, ref.line, patch, ref.text);
+      if (next === null) {
+        new Notice("任务行已变化或输入不合法，请在原文中确认后再试。");
+        return false;
       }
-      const existing = this.app.vault.getAbstractFileByPath(target);
-      if (existing instanceof TFile) await this.app.vault.modify(existing, body);
-      else await this.app.vault.create(target, body);
-      new Notice(`朗读稿已保存：${target}`);
+      if (next !== text) {
+        await this.app.vault.modify(file, next);
+        this.workbench.recompute();
+      }
+      new Notice("任务安排已更新。");
+      return true;
     } catch (error) {
-      console.error("[knowledge-workbench] save speech draft failed", error);
-      new Notice("朗读稿保存失败，请改用「复制朗读稿」。");
+      console.error("[knowledge-workbench] edit task schedule failed", error);
+      new Notice("任务安排写入失败，请查看控制台。");
+      return false;
     }
-  }
-
-  /** 写回用户笔记需「设置开关 + 主动执行命令」双重确认，默认关闭。 */
-  async applyReviewPlan(): Promise<void> {
-    if (!this.store.settings.writeReviewToFrontmatter) {
-      new Notice("请先在设置中开启「写回复习日期到 frontmatter」");
-      return;
-    }
-    const plan = planReview(
-      this.index.getNotes(),
-      todayString(),
-      this.store.settings.reviewIntervals,
-    );
-    let written = 0;
-    for (const item of plan) {
-      const file = this.frontmatter.findFile(item.path);
-      if (!file) continue;
-      try {
-        await this.frontmatter.writeReview(file, item.nextDate, item.nextStage);
-        written += 1;
-      } catch (error) {
-        console.error("[knowledge-workbench] write review failed", error);
-      }
-    }
-    new Notice(`已更新 ${written}/${plan.length} 篇笔记的复习日期`);
-  }
-
-  async writeSummaries(): Promise<void> {
-    if (!this.store.settings.writeSummaryToFrontmatter) {
-      new Notice("请先在设置中开启「写回摘要到 frontmatter」");
-      return;
-    }
-    const notes = this.index.getNotes().filter((note) => note.summary);
-    let written = 0;
-    for (const note of notes) {
-      const file = this.frontmatter.findFile(note.path);
-      if (!file) continue;
-      try {
-        await this.frontmatter.writeSummary(file, note.summary);
-        written += 1;
-      } catch (error) {
-        console.error("[knowledge-workbench] write summary failed", error);
-      }
-    }
-    new Notice(`已把摘要写入 ${written}/${notes.length} 篇笔记的 kw-summary 字段`);
   }
 
   // ── v1.0.6：输入闭环 ─────────────────────────────────────
@@ -610,7 +552,7 @@ export default class KnowledgeWorkbenchPlugin extends Plugin {
       new Notice("尚无已索引的笔记。");
       return;
     }
-    const text = renderCatalog(notes, this.store.settings.classifyBy);
+    const text = renderCatalog(notes);
     const folder = "知识管理工作台";
     const target = `${folder}/笔记目录.md`;
     try {

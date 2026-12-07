@@ -2,6 +2,38 @@
 
 本项目遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。版本号与 `manifest.json` / `versions.json` 保持一致，GitHub Release 的 tag 必须等于版本号。
 
+## 1.1.0 — 2026-12-07
+
+> 功能级版本：页签分工重构 + 待办定位与任务编辑 + 两页搜索 + 设置页精简 + 移除低价值功能。**本地验证与验收全部通过后，经授权上传 GitHub 并创建 Release。** `manifest.json` / `package.json` / `package-lock.json` / `versions.json` 同步为 1.1.0，`minAppVersion` 仍为 1.7.2、`isDesktopOnly` 仍为 `false`。内部页签 id 保持 `today`，`data.json` 无需迁移；删除的两个写回开关会被归一化自然忽略。
+
+### 页签分工
+- 「今日」页签显示名改为「待办」，卡片标题改为「待办 · YYYY-MM-DD」；内部 id / 命令 id / 默认值不变。
+- 待办页只渲染逾期 / 今日到期 / 催办 / 待办四组；复习项不再出现。迁移只是渲染层过滤，`domain.today.items`、`.ics` 与统计逻辑不受影响。
+- 「复习」页成为复习唯一入口：到期清单复用 60 条/页懒加载，排期预览保持只读。
+
+### 待办跳转与任务编辑
+- 点待办 / 复习条目的任务名，弹窗渲染后按任务文本定位到对应任务行并滚动高亮；匹配失败时保留顶部视角并给出提示。
+- 弹窗「在 Obsidian 中打开」传 `eState.line`，打开后取编辑器句柄 `setCursor` + `scrollIntoView` 兜底，原文直接停在待办行。
+- 弹窗播放器下方新增「任务安排」编辑区（仅从待办 / 复习入口出现）：可改完成日期与循环规则，空串即清除；新增纯函数 `src/domain/taskEdit.ts`，写回时校验行号、任务文本、日期与周期合法性，只改该行 `@due` / `@every` 标记，不碰其它任务或 frontmatter。
+
+### 移除
+- 删除「复制朗读稿」「保存朗读稿到库内」按钮、`SpeechBar.onExport` 全链、`saveSpeechDraft()`、`getPlainText()` 与相关提示文案 / CSS；朗读分块清洗模块保留。
+- 删除复习页与设置页两个「应用复习排期」入口、设置页「写入摘要」、对应两条命令、`applyReviewPlan()` / `writeSummaries()` / `FrontmatterService.writeSummary()` 与两个写回开关。`writeReview()` 与 `planReview()` 保留，逐条复习闭环不变；旧笔记里的 `kw-summary` 仍作为兼容读取源，但不再新写。
+
+### 本轮增量（仍并入 1.1.0，未另起版本）
+- **待办 / 复习页搜索**：两页顶部各加一个搜索框，支持标题、任务正文、日期、路径与分组名；复习页同时覆盖到期清单与排期预览。新增纯函数 `src/domain/itemSearch.ts`，多词 AND、120ms 防抖、重绘后恢复焦点与光标、清除按钮 / Escape；过滤发生在 60 条/页分页之前，搜索词只存在视图实例，不写 `data.json`。
+- **设置页快速上手**：改为「今天做什么 / 该复习什么 / 别忘时间」三句大白话，不再出现 frontmatter / `@due` / `@every` / `.ics` 等术语。
+- **删除「索引与备份」设置块**：两个按钮与两条命令 `rebuild-index` / `write-index-snapshot` 均删除；`VaultIndexService` 的自动索引能力保留。
+- **朗读设置压缩**：三个大标题合并为一个「朗读」，常显只有朗读方式与朗读能力；Edge、手机 / 自定义语音、更多朗读偏好收进三个默认折叠组，全部能力与清空密钥按钮保留。
+- **设置页移除「批量管理标签」入口**：统计页标签卡片右上角「管理标签」按钮、命令面板命令与 `TagManagerModal` / `tagEdit` / `inlineTags` 底层链路完整保留。
+- **.ics 简化并并入导出**：删除独立 `.ics 提醒` 分组、启用开关与路径输入框；固定启用、路径固定为 `知识管理工作台/提醒.ics`；「导出」内保留重建 / 复制两个按钮并给出路径说明。
+- **目录按文件夹导出**：`renderCatalog()` 不再跟随分类维度，改为固定按完整文件夹路径分组，先输出文件夹与子目录结构总览，再列出笔记标题、标签、日期与摘要。
+
+### 校验（含本轮增量，最终实跑）
+- 单测 **199/199**（`v110.test.ts` 9 项 + `v113.test.ts` 6 项）；`release-check` **95/95**；功能基线 **47/47**；`lint:obsidian` **0 Error / 4 组已知 Warning · PASS**；`lint` / typecheck / benchmark / ics 样本通过。
+- `main.js` **198,829 B**，`dist/knowledge-workbench-1.1.0.zip` **221,848 B**；真机 CDP `smoke:ui` **18/18 PASS / 0 FAIL / 0 SKIP**。
+- **发布合规自查**：用官方 `eslint-plugin-obsidianmd@0.6.0`（ESLint 9 + typescript-eslint 8，独立临时目录）按社区扫描器等价配置复核，结果 **0 Error**。将 7 处定时器调用统一为 `window.setTimeout/clearTimeout`（符合项目既有 `prefer-window-timers` 规范），社区警告由 11 降至 4，均为不阻塞且有意保留项（`.obsidian` 兜底、`crypto` 桌面门控、`getSettingDefinitions` 需 1.13、`setWarning` 仍可用）。无 GitHub Actions CI；manifest / README / 版本规则全部通过。
+
 ## 1.0.10 — 2026-11-22
 
 > 本版为发布前全面审查 + 修复后全量复审（`全量复审报告_20261121_V2.md`，P0=0 / P1=2 / P2=8）的收口版本，随本次发布上传 GitHub 并创建 Release。`manifest.json` / `package.json` / `package-lock.json` / `versions.json` 同步为 1.0.10，`minAppVersion` 仍为 1.7.2。数据格式向后兼容，旧 `data.json` 自动归一化。

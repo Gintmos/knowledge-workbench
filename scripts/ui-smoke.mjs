@@ -19,7 +19,7 @@
  *
  * 输出：dist/ui-smoke.json（结构化结果）+ 控制台摘要；有 FAIL 时退出码 1。
  * 边界：只读 DOM + 打开视图 / 弹窗 / 设置面板；不改笔记、不写 frontmatter、
- *       不触发写回命令，验证结束会关闭设置面板与弹窗并停回「今日」。
+ *       不触发写回命令，验证结束会关闭设置面板与弹窗并停回「待办」。
  * 依赖：Node 22 内置 WebSocket / http，零第三方依赖。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -158,7 +158,7 @@ await step("打开工作台视图且四个页签顺序固定", async () => {
   await sleep(600);
   const v = await main.evaluate(`(() => ({ tabs: [...document.querySelectorAll('.kw-tab')].map(b => b.textContent.trim()), pane: document.querySelector('.kw-pane')?.textContent.length ?? 0 }))()`);
   return {
-    ok: Array.isArray(v?.tabs) && v.tabs.join("/") === "今日/复习/统计/浏览历史" && v.pane > 0,
+    ok: Array.isArray(v?.tabs) && v.tabs.join("/") === "待办/复习/统计/浏览历史" && v.pane > 0,
     detail: `页签 ${v?.tabs?.join(" / ")} · 内容 ${v?.pane} 字`,
   };
 });
@@ -174,7 +174,7 @@ await step("U-6/P0-3 页脚：默认离线、仅朗读可选联网（无过时�
 
 // ── 2. 朗读条与笔记弹窗 ─────────────────────────────────────
 let modalOpened = false;
-await step("打开笔记弹窗（从今日清单点笔记名）", async () => {
+await step("打开笔记弹窗（从待办清单点任务名）", async () => {
   await main.evaluate(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:open-workbench-today'); return true; })()`);
   await sleep(380);
   await main.evaluate(`(() => { const b = document.querySelector('.kw-fold-btn'); if (b && b.classList.contains('is-folded')) b.click(); return true; })()`);
@@ -185,7 +185,86 @@ await step("打开笔记弹窗（从今日清单点笔记名）", async () => {
   return {
     ok: modalOpened,
     skipped: !clicked,
-    detail: clicked ? "弹窗已打开" : "当前库今日清单无笔记链接，跳过弹窗相关断言",
+    detail: clicked ? "弹窗已打开" : "当前库待办清单无笔记链接，跳过弹窗相关断言",
+  };
+});
+
+await step("1.1.0 待办页只渲染待办类分组，不显示复习组", async () => {
+  await main.evaluate(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:open-workbench-today'); return true; })()`);
+  await sleep(320);
+  const groups = await main.evaluate(`(() => [...document.querySelectorAll('.kw-today-card .kw-group-title')].map(e => e.textContent.trim()))()`);
+  return {
+    ok: Array.isArray(groups) && groups.every((g) => !g.includes("复习")) &&
+      !String(await main.evaluate(`(() => document.querySelector('.kw-today-card')?.textContent ?? '')()`)).includes("应用复习排期到笔记"),
+    detail: groups.length ? groups.join(" / ") : "当前库待办清单为空（无分组，视为通过）",
+  };
+});
+
+await step("1.1.0 待办页搜索框可过滤并清除", async () => {
+  await main.evaluate(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:open-workbench-today'); return true; })()`);
+  await sleep(320);
+  const initial = await main.evaluate(`(() => { const i = document.querySelector('.kw-search-input'); return { exists: Boolean(i), placeholder: i ? i.getAttribute('placeholder') : '', rows: document.querySelectorAll('.kw-today-card .kw-today-row').length }; })()`);
+  if (!initial?.exists) return { ok: false, detail: "待办页未找到搜索框" };
+  const typed = await main.evaluate(`(() => { const i = document.querySelector('.kw-search-input'); if (!i) return false; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(i, '__不存在的待办关键词__'); i.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+  await sleep(300);
+  const filtered = await main.evaluate(`(() => ({ rows: document.querySelectorAll('.kw-today-card .kw-today-row').length, summary: document.querySelector('.kw-search-summary')?.textContent.trim() ?? '', hasClear: Boolean(document.querySelector('.kw-search-clear')), value: document.querySelector('.kw-search-input')?.value ?? '' }))()`);
+  await main.evaluate(`(() => { const b = document.querySelector('.kw-search-clear'); if (b) b.click(); return true; })()`);
+  await sleep(250);
+  const restored = await main.evaluate(`(() => ({ rows: document.querySelectorAll('.kw-today-card .kw-today-row').length, summary: document.querySelector('.kw-search-summary')?.textContent.trim() ?? '', value: document.querySelector('.kw-search-input')?.value ?? '' }))()`);
+  return {
+    ok: Boolean(typed) && initial.placeholder.includes("待办") && filtered.rows === 0 &&
+      filtered.hasClear && filtered.value.includes("不存在") && /匹配 0 \//.test(filtered.summary) &&
+      restored.rows === initial.rows && restored.value === "" && /共 /.test(restored.summary),
+    detail: `初始 ${initial.rows} 行 · 过滤后 ${filtered.rows} 行（${filtered.summary}）· 清除后 ${restored.rows} 行`,
+  };
+});
+
+await step("1.1.0 复习页搜索框与页签搜索词隔离", async () => {
+  const openTab = (id) => main.evaluate(`(() => { const a = ${APP}; a.commands.executeCommandById('knowledge-workbench:${id}'); return true; })()`);
+  const typeQuery = (value) => main.evaluate(`(() => { const i = document.querySelector('.kw-search-input'); if (!i) return ''; const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(i, '${value}'); i.dispatchEvent(new Event('input', { bubbles: true })); return i.value; })()`);
+  const readValue = () => main.evaluate(`(() => document.querySelector('.kw-search-input')?.value ?? '')()`);
+  const clear = () => main.evaluate(`(() => { const b = document.querySelector('.kw-search-clear'); if (b) b.click(); return true; })()`);
+
+  await openTab("open-workbench-review");
+  await sleep(320);
+  const placeholder = await main.evaluate(`(() => document.querySelector('.kw-search-input')?.getAttribute('placeholder') ?? '')()`);
+  const reviewTyped = await typeQuery("__复习搜索测试__");
+  await sleep(260);
+  await openTab("open-workbench-today");
+  await sleep(260);
+  const todayBefore = await readValue();
+  const todayTyped = await typeQuery("__待办搜索测试__");
+  await sleep(260);
+  await openTab("open-workbench-review");
+  await sleep(260);
+  const reviewAfterSwitch = await readValue();
+  await openTab("open-workbench-today");
+  await sleep(260);
+  const todayAfterSwitch = await readValue();
+  await clear();
+  await sleep(220);
+  await openTab("open-workbench-review");
+  await sleep(260);
+  await clear();
+  await sleep(220);
+  await openTab("open-workbench-today");
+  await sleep(260);
+  return {
+    ok: placeholder.includes("复习") && reviewTyped === "__复习搜索测试__" &&
+      todayBefore === "" && todayTyped === "__待办搜索测试__" &&
+      reviewAfterSwitch === "__复习搜索测试__" && todayAfterSwitch === "__待办搜索测试__",
+    detail: `占位「${placeholder}」· 复习词跨页保留=${reviewAfterSwitch === "__复习搜索测试__"} · 待办词跨页保留=${todayAfterSwitch === "__待办搜索测试__"}`,
+  };
+});
+
+await step("1.1.0 弹窗无朗读稿按钮，待办入口显示任务安排编辑区", async () => {
+  if (!modalOpened) return { ok: false, skipped: true, detail: "弹窗未打开，跳过" };
+  const ui = await main.evaluate(`(() => { const m = document.querySelector('.kw-note-modal'); return { text: m?.textContent ?? '', editor: Boolean(m?.querySelector('.kw-task-editor')), save: Boolean(m?.querySelector('.kw-task-save')) }; })()`);
+  return {
+    ok: typeof ui?.text === "string" &&
+      !ui.text.includes("复制朗读稿") && !ui.text.includes("保存朗读稿到库内") &&
+      (!ui.editor || ui.save),
+    detail: `编辑区=${ui?.editor ? "有" : "无（非待办入口）"} · 朗读稿按钮=${ui?.text.includes("朗读稿") ? "残留" : "无"}`,
   };
 });
 
@@ -277,7 +356,7 @@ await step("设置 popout 窗口已就绪（about:blank 无 window.app）", asyn
     for (let i = 0; i < 30; i += 1) {
       const heads = document.querySelectorAll('.setting-item-heading .setting-item-name');
       const pane = document.querySelector('.vertical-tab-content');
-      if (heads.length >= 5 && pane) return { ok: true, heads: heads.length, waitedMs: i * 100 };
+      if (heads.length >= 3 && pane) return { ok: true, heads: heads.length, waitedMs: i * 100 };
       await new Promise((r) => setTimeout(r, 100));
     }
     return { ok: false, heads: document.querySelectorAll('.setting-item-heading .setting-item-name').length };
@@ -288,12 +367,30 @@ await step("设置 popout 窗口已就绪（about:blank 无 window.app）", asyn
   };
 });
 
-await step("U-4/U-5 设置页分组与网关状态条", async () => {
-  const dom = await settingsCtx.evaluate(`(() => ({ headings: [...document.querySelectorAll('.setting-item-heading .setting-item-name')].map(e => e.textContent.trim()), status: document.querySelector('.kw-gateway-status')?.textContent.trim() ?? '', infoBtns: document.querySelectorAll('.kw-info-btn').length, keyType: document.querySelector('input[type=password]') ? 'password' : '' }))()`);
+await step("1.1.0 设置页精简：三组折叠朗读 + .ics 并入导出", async () => {
+  const dom = await settingsCtx.evaluate(`(() => {
+    const pane = [...document.querySelectorAll('.vertical-tab-content')]
+      .find((p) => p.querySelector('.kw-gateway-status'));
+    const text = pane ? pane.textContent : '';
+    return {
+      headings: [...document.querySelectorAll('.setting-item-heading .setting-item-name')].map(e => e.textContent.trim()),
+      folds: [...document.querySelectorAll('.kw-settings-fold-summary')].map(e => e.textContent.trim()),
+      status: document.querySelector('.kw-gateway-status')?.textContent.trim() ?? '',
+      infoBtns: document.querySelectorAll('.kw-info-btn').length,
+      keyType: document.querySelector('input[type=password]') ? 'password' : '',
+      hasIcsOps: /日历提醒文件（\\.ics）/.test(text),
+      hasPath: text.includes('知识管理工作台/提醒.ics'),
+    };
+  })()`);
+  const forbidden = ["索引与备份", "批量管理标签", "朗读（通用）", "自定义 TTS 网关"];
   return {
-    ok: dom && dom.headings.includes("朗读（通用）") && dom.headings.includes("自定义 TTS 网关") &&
-      dom.status.length > 0 && dom.infoBtns > 0 && dom.keyType === "password",
-    detail: dom ? `分组 ${dom.headings.length} 个（含朗读（通用）/网关）· 状态条「${dom.status.slice(0, 50)}」· (i) ${dom.infoBtns} 个 · 密钥框 ${dom.keyType}` : "无法读取设置页 DOM",
+    ok: dom && dom.headings.includes("朗读") && dom.headings.includes("导出") &&
+      forbidden.every((name) => !dom.headings.includes(name)) &&
+      dom.folds.length === 3 && dom.folds.includes("电脑上的自然语音（Edge）") &&
+      dom.folds.includes("手机 / 自定义语音") && dom.folds.includes("更多朗读偏好") &&
+      dom.status.length > 0 && dom.infoBtns > 0 && dom.keyType === "password" &&
+      dom.hasIcsOps && dom.hasPath,
+    detail: dom ? `分组 ${dom.headings.join("/")} · 折叠组 ${dom.folds.join("/")} · 状态条「${dom.status.slice(0, 50)}」· .ics 并入导出=${dom.hasIcsOps && dom.hasPath}` : "无法读取设置页 DOM",
   };
 });
 await step("U-6 设置页版本栏与离线口径", async () => {

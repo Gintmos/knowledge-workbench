@@ -81,10 +81,8 @@ export interface WorkbenchSettings {
   cloudTtsModel: string;
   cloudTtsVoice: string;
   cloudTtsStyle: string;
-  writeSummaryToFrontmatter: boolean;
-  /** P3 新增：分类维度、复习日期写回开关、.ics 总开关。 */
+  /** P3 新增：分类维度与 .ics 总开关。1.1.0 起两个批量写回开关已删除。 */
   classifyBy: ClassifyBy;
-  writeReviewToFrontmatter: boolean;
   icsEnabled: boolean;
 }
 
@@ -116,6 +114,18 @@ export interface NoteRecord {
   ease: number | null;
   /** v1.0.6：从正文解析出的未完成任务；可由 vault 重建，不承担用户状态。 */
   tasks: TaskItem[];
+}
+
+/**
+ * 任务引用：待办 / 复习条目点击时传给弹窗，用于原文定位与任务安排编辑。
+ * line 为全文 0 起行号（与 vault.read().split('\n') 同基准）。
+ */
+export interface TaskRef {
+  text: string;
+  due: string | null;
+  periodDays: number | null;
+  source: TaskItem["source"];
+  line: number;
 }
 
 /** 单条正文任务（催办 / 待办的数据源）。 */
@@ -183,12 +193,7 @@ export interface TodayItem {
   days: number;
   detail: string;
   /** v1.0.6：任务级条目附带的信息；笔记级条目为 undefined。 */
-  task?: {
-    text: string;
-    line: number;
-    periodDays: number | null;
-    source: TaskItem["source"];
-  };
+  task?: TaskRef;
 }
 
 export interface TodaySummary {
@@ -270,9 +275,7 @@ export const DEFAULT_SETTINGS: WorkbenchSettings = {
   cloudTtsModel: "gpt-4o-mini-tts",
   cloudTtsVoice: "alloy",
   cloudTtsStyle: "用自然、平和的普通话朗读，按语义断句，疑问句尾音上扬，长句适当停顿，不要机械地逐字念。",
-  writeSummaryToFrontmatter: false,
   classifyBy: "tag",
-  writeReviewToFrontmatter: false,
   icsEnabled: true,
 };
 
